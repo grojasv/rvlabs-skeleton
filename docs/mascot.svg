@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 220" class="mascot-svg pose-cheer" role="img" aria-label="Pip"><ellipse class="mascot-shadow" cx="100" cy="212" rx="48" ry="6" fill="#14124a" opacity="0.16"/>
+    <g class="mascot-body">
+      <ellipse cx="80" cy="203" rx="13" ry="7" fill="#0000a8" stroke="#14124a" stroke-width="3.5"/>
+      <ellipse cx="120" cy="203" rx="13" ry="7" fill="#0000a8" stroke="#14124a" stroke-width="3.5"/>
+      <g class="mascot-arm mascot-arm-l">
+      <path d="M44,150 Q26,132 24,104" fill="none" stroke="#14124a" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="24" cy="102" r="8.5" fill="#ffffff" stroke="#14124a" stroke-width="3.5"/></g><g class="mascot-arm mascot-arm-r">
+      <path d="M156,150 Q174,132 176,104" fill="none" stroke="#14124a" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="176" cy="102" r="8.5" fill="#ffffff" stroke="#14124a" stroke-width="3.5"/></g>
+      <clipPath id="mclip2"><path d="M84,56 L84,84.2 A60,60 0 1 0 116,84.2 L116,56 Z"/></clipPath>
+      <path d="M84,56 L84,84.2 A60,60 0 1 0 116,84.2 L116,56 Z" fill="#f2fdff"/>
+      <g clip-path="url(#mclip2)">
+        <path d="M30,156 q14,-7 28,0 t28,0 t28,0 t28,0 t28,0 V214 H30 Z" fill="#54fefe"/>
+        <path d="M30,180 q20,-6 40,0 t40,0 t40,0 t40,0 V214 H30 Z" fill="#1fc4e4" opacity="0.55"/>
+        <path d="M44,160 q10,-5 20,0" fill="none" stroke="#c8ffff" stroke-width="4" stroke-linecap="round"/>
+        <g class="mascot-bubbles" fill="#ffffff" stroke="#14124a" stroke-width="2">
+          <circle cx="76" cy="178" r="4.5"/><circle cx="118" cy="186" r="3.5"/><circle cx="98" cy="170" r="2.5"/>
+        </g>
+        <path d="M150,96 A56,56 0 0 1 154,170" fill="none" stroke="#cdeff8" stroke-width="8" stroke-linecap="round"/>
+      </g>
+      <path d="M84,56 L84,84.2 A60,60 0 1 0 116,84.2 L116,56 Z" fill="none" stroke="#14124a" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M60,118 A44,44 0 0 1 74,94" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+      <path d="M92,62 L92,78" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+      <rect x="77" y="50" width="46" height="12" rx="6" fill="#f2fdff" stroke="#14124a" stroke-width="4"/>
+      <g class="mascot-cork" transform="translate(0,-10) rotate(-8 100 40)">
+        <path d="M82,26 L118,26 L114,52 L86,52 Z" fill="#0000a8" stroke="#14124a" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M89,31 L87,46" stroke="#4a4af2" stroke-width="4" stroke-linecap="round"/>
+      </g>
+      <path class="mascot-puff" d="M84,18 L78,10 M100,14 L100,4 M116,18 L122,10" stroke="#14124a" stroke-width="3.5" stroke-linecap="round"/>
+      <ellipse cx="62" cy="140" rx="9" ry="5.5" fill="#ff9ec4" opacity="0.85"/>
+      <ellipse cx="138" cy="140" rx="9" ry="5.5" fill="#ff9ec4" opacity="0.85"/>
+      <g class="mascot-eyes"><path d="M66,122 Q78,106 90,122 M110,122 Q122,106 134,122" fill="none" stroke="#14124a" stroke-width="5" stroke-linecap="round"/></g>
+      <g class="mascot-mouth"><path d="M84,136 Q100,162 116,136 Z" fill="#5a1035" stroke="#14124a" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M92,148 Q100,142 108,148 Q100,156 92,148 Z" fill="#ff7aa8"/></g>
+    </g>
+    <polygon class="mascot-spark" points="26.0,59.0 29.3,66.7 37.0,70.0 29.3,73.3 26.0,81.0 22.7,73.3 15.0,70.0 22.7,66.7" fill="#fefe54" stroke="#14124a" stroke-width="2.5" stroke-linejoin="round"/><polygon class="mascot-spark" points="176.0,55.0 178.7,61.3 185.0,64.0 178.7,66.7 176.0,73.0 173.3,66.7 167.0,64.0 173.3,61.3" fill="#fefe54" stroke="#14124a" stroke-width="2.5" stroke-linejoin="round"/><polygon class="mascot-spark" points="170.0,189.0 172.1,193.9 177.0,196.0 172.1,198.1 170.0,203.0 167.9,198.1 163.0,196.0 167.9,193.9" fill="#fefe54" stroke="#14124a" stroke-width="2.5" stroke-linejoin="round"/></svg>
