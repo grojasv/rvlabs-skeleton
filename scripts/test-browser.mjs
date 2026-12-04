@@ -12,6 +12,7 @@ let chromium;
 try { ({ chromium } = await import('playwright-core')); } catch { console.error('playwright-core is missing: run `npm install` first'); process.exit(1); }
 
 const ID = readFileSync(join(ROOT, 'app.js'), 'utf8').match(/const ID = '([^']+)'/)[1];
+const STORE = readFileSync(join(ROOT, 'app.js'), 'utf8').match(/const STORE = '([^']+)'/)[1]; // the storage prefix
 const VERSION = readFileSync(join(ROOT, 'app.js'), 'utf8').match(/const VERSION = '([^']+)'/)[1];
 let bumped = false; // the update test flips this to serve a newer sw.js
 const server = await serve({ rewrite: (file, body) => (bumped && file === '/sw.js' ? body.toString().replace(/const CACHE = '([^']+)'/, "const CACHE = '$1-next'") : body) });
@@ -32,7 +33,7 @@ async function test(name, { width = 390, height = 844, dark = false, motion = 'n
       const top = document.querySelector('.top');
       window.__firstFrame = { intro: document.documentElement.classList.contains('intro'), hubShown: !!top && getComputedStyle(top).visibility !== 'hidden' };
     });
-  }, [ID, setup]);
+  }, [STORE, setup]);
   try {
     await fn(page, ctx);
     assert.deepEqual(errors, [], 'page errors');
@@ -43,7 +44,7 @@ async function test(name, { width = 390, height = 844, dark = false, motion = 'n
 
 // ---------- helpers ----------
 const playing = (page) => page.evaluate(() => document.documentElement.classList.contains('intro'));
-const stored = (page, k) => page.evaluate(([id, key]) => JSON.parse(localStorage.getItem(`${id}.${key}`)), [ID, k]);
+const stored = (page, k) => page.evaluate(([id, key]) => JSON.parse(localStorage.getItem(`${id}.${key}`)), [STORE, k]);
 async function hub(page, url = URL_) { // open the app and wait until the intro (if any) is over
   await page.goto(url);
   await page.locator('.hero').waitFor({ state: 'attached' });
@@ -198,7 +199,7 @@ await test('shell: footer, What\'s new, mute, install help, mascot', {}, async (
   assert.equal((await lab.innerText()).trim(), 'RV Labs');
   assert.ok((await page.locator('.foot .ver').innerText()).includes(`v${VERSION}`), 'the footer shows the version');
   assert.equal(await page.locator('.news-card').count(), 0, 'a first visit has no news to show');
-  await page.evaluate((id) => localStorage.setItem(`${id}.newsSeen`, '0'), ID); // as if a release came out since the last visit
+  await page.evaluate((id) => localStorage.setItem(`${id}.newsSeen`, '0'), STORE); // as if a release came out since the last visit
   await page.reload();
   await page.locator('.news-card').waitFor();
   assert.equal(await page.locator('.foot .dot').count(), 1, 'the footer marks the news');

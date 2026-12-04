@@ -8,7 +8,8 @@
 //   Object.assign(App.T, { key: { es, ca, en } })  strings
 window.App = (() => {
   const VERSION = '0.1.0'; // keep in sync with CHANGELOG.md and CACHE in sw.js (scripts/validate.mjs checks)
-  const ID = 'rvlabs-skeleton'; // the repo name: storage prefix, intro key, cache name
+  const ID = 'rvlabs-skeleton'; // the repo name: intro key, cache name, URL
+  const STORE = 'rvlabs-skeleton'; // the storage prefix: the repo name too, unless an older app keeps its own
   const NAME = 'RV Labs Skeleton';
   const LANGS = ['es', 'ca', 'en'];
   const LOCALE = { es: 'es-ES', ca: 'ca-ES', en: 'en-GB' };
@@ -31,9 +32,9 @@ window.App = (() => {
 
   // ---------- storage: every key under one prefix, the repo name ----------
   const store = {
-    get(k, d) { try { const v = localStorage.getItem(`${ID}.${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(`${ID}.${k}`, JSON.stringify(v)); } catch { /* private mode */ } },
-    del(k) { try { localStorage.removeItem(`${ID}.${k}`); } catch { /* private mode */ } },
+    get(k, d) { try { const v = localStorage.getItem(`${STORE}.${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(`${STORE}.${k}`, JSON.stringify(v)); } catch { /* private mode */ } },
+    del(k) { try { localStorage.removeItem(`${STORE}.${k}`); } catch { /* private mode */ } },
   };
 
   // ---------- language ----------
@@ -261,7 +262,7 @@ window.App = (() => {
   });
 
   return {
-    VERSION, ID, NAME, LANGS, T, t, esc, $, view, store, data, need, mascot, line, say, toast, calm,
+    VERSION, ID, STORE, NAME, LANGS, T, t, esc, $, view, store, data, need, mascot, line, say, toast, calm,
     routes, acts, tabs, homeCards, go, route, dateFmt, busy: setBusy,
     get lang() { return lang; },
   };

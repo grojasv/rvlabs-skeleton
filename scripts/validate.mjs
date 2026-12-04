@@ -71,6 +71,7 @@ if (existsSync(join(root, 'data/mixes.json'))) {
 const app = read('app.js'), sw = read('sw.js'), html = read('index.html'), changelog = read('CHANGELOG.md');
 const VERSION = app.match(/const VERSION = '([^']+)'/)?.[1];
 const ID = app.match(/const ID = '([^']+)'/)?.[1];
+const STORE = app.match(/const STORE = '([^']+)'/)?.[1];
 const releases = [...changelog.matchAll(/^## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})$/gm)].map((m) => m[1]);
 const CACHE = sw.match(/const CACHE = '([^']+)'/)?.[1];
 if (!/^\d+\.\d+\.\d+$/.test(VERSION || '')) err(`app.js: VERSION ${VERSION} is not x.y.z`);
@@ -78,7 +79,7 @@ if (releases[0] !== VERSION) err(`app.js VERSION ${VERSION} != newest CHANGELOG.
 if (CACHE !== `${ID}-${VERSION}`) err(`sw.js CACHE ${CACHE} != ${ID}-${VERSION}`);
 if (json('package.json').name !== ID) err(`package.json name != app.js ID ${ID}`);
 if (!html.includes(`'${ID}.intro'`)) err(`index.html: the intro key must be '${ID}.intro'`);
-if (!read('sound.js').includes(`'${ID}.mute'`)) err(`sound.js: the mute key must be '${ID}.mute'`);
+if (!read('sound.js').includes(`'${STORE}.mute'`)) err(`sound.js: the mute key must be '${STORE}.mute' (app.js STORE)`);
 
 // ---------- player-facing news ----------
 const news = json('data/news.json');
