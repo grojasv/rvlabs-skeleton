@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#eef3ff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b3d" media="(prefers-color-scheme: dark)">
+  <title>RV Labs Skeleton · Pip</title>
+  <meta name="description" content="Pip, el matraz de RV Labs, te enseña cómo se monta una app del laboratorio: mezcla elementos y descubre qué sale.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://grojasv.github.io/rvlabs-skeleton/">
+  <meta property="og:title" content="RV Labs Skeleton · Pip">
+  <meta property="og:description" content="The starting point for every RV Labs app, hosted by Pip, a lab flask with a face.">
+  <meta property="og:image" content="https://grojasv.github.io/rvlabs-skeleton/icons/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <script>
+    // The intro is decided here, before the first paint, so the hub never flashes before it.
+    // Once per app open (sessionStorage), on the hub only, never with reduce motion. ?intro forces it.
+    // fx.js reads the class and plays it; a safety timer shows the app whatever happens.
+    (function () {
+      var KEY = 'rvlabs-skeleton.intro', forced = /[?&]intro\b/.test(location.search), seen = true;
+      try { seen = !!sessionStorage.getItem(KEY); sessionStorage.setItem(KEY, '1'); } catch (e) { /* private mode: no intro */ }
+      var calm = matchMedia('(prefers-reduced-motion: reduce)').matches, hub = /^(#\/?)?$/.test(location.hash);
+      if (calm || !hub || (seen && !forced)) return;
+      var root = document.documentElement;
+      root.classList.add('intro');
+      setTimeout(function () { root.classList.remove('intro'); }, 3500);
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#/"><span>RV Labs</span> <b>Skeleton</b></a>
+    <button type="button" class="icon-btn" id="muteBtn" data-act="mute">🔊</button>
+    <div class="langs" role="group" aria-label="Idioma · Language">
+      <button type="button" data-lang="ca">CA</button><button type="button" data-lang="es">ES</button><button type="button" data-lang="en">EN</button>
+    </div>
+  </header>
+
+  <main id="view" aria-live="polite"></main>
+
+  <footer class="foot" id="foot"></footer>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <nav class="nav" id="nav" hidden></nav>
+
+  <script src="mascot.js"></script>
+  <script src="sound.js"></script>
+  <script src="app.js"></script>
+  <script src="fx.js"></script>
+  <script src="mix.js"></script>
+  <script src="lab.js"></script>
+</body>
+</html>

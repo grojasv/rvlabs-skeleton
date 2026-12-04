@@ -1,0 +1,16 @@
+{
+  "name": "rvlabs-skeleton",
+  "private": true,
+  "description": "Dev tooling only: the app itself has no build step and no dependencies.",
+  "scripts": {
+    "test": "node scripts/validate.mjs && node scripts/test.mjs && node scripts/test-browser.mjs",
+    "start": "node scripts/serve.mjs 8770",
+    "icons": "node scripts/make-icons.mjs",
+    "og": "node scripts/og.mjs",
+    "shots": "node scripts/shots.mjs",
+    "audit": "node scripts/audit.mjs ."
+  },
+  "devDependencies": {
+    "playwright-core": "1.58.2"
+  }
+}

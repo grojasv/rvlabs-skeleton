@@ -1,0 +1,32 @@
+{
+  "hello": {
+    "es": ["¡Hola! Soy Pip. Bienvenido al laboratorio.", "¡Burbujas listas! ¿Qué inventamos hoy?", "Un matraz, tres idiomas y muchas ganas de mezclar.", "¡Ciencia y diversión, a partes iguales!"],
+    "ca": ["Hola! Sóc en Pip. Benvingut al laboratori.", "Bombolles a punt! Què inventem avui?", "Un matràs, tres idiomes i moltes ganes de barrejar.", "Ciència i diversió, a parts iguals!"],
+    "en": ["Hi! I am Pip. Welcome to the lab.", "Bubbles ready! What shall we invent today?", "One flask, three languages and a big wish to mix.", "Science and fun, in equal parts!"]
+  },
+  "poke": {
+    "es": ["¡Eh, que me agitas las burbujas!", "¡Cuidado, soy de cristal!", "¡Glup! Eso hace cosquillas."],
+    "ca": ["Ei, que em sacseges les bombolles!", "Compte, sóc de vidre!", "Glup! Això fa pessigolles."],
+    "en": ["Hey, you are shaking my bubbles!", "Careful, I am made of glass!", "Glug! That tickles."]
+  },
+  "lab": {
+    "es": ["Elige dos elementos y mézclalos.", "¿Qué saldrá esta vez? ¡A mezclar!"],
+    "ca": ["Tria dos elements i barreja'ls.", "Què en sortirà aquesta vegada? A barrejar!"],
+    "en": ["Pick two elements and mix them.", "What will come out this time? Let's mix!"]
+  },
+  "discover": {
+    "es": ["¡Eureka! Has descubierto {name}.", "¡Nuevo descubrimiento! Es {name}.", "¡Burbujas de alegría! Sale {name}."],
+    "ca": ["Eureka! Has descobert {name}.", "Descobriment nou! És {name}.", "Bombolles d'alegria! Surt {name}."],
+    "en": ["Eureka! You found {name}.", "A new discovery! It is {name}.", "Bubbles of joy! Out comes {name}."]
+  },
+  "again": {
+    "es": ["{name} otra vez. Prueba otra mezcla.", "Esto ya lo tenemos: {name}."],
+    "ca": ["{name} un altre cop. Prova una altra barreja.", "Això ja ho tenim: {name}."],
+    "en": ["{name} again. Try another mix.", "We already have this one: {name}."]
+  },
+  "all": {
+    "es": ["¡Lo has descubierto todo! Eres un genio del laboratorio."],
+    "ca": ["Ho has descobert tot! Ets un geni del laboratori."],
+    "en": ["You found everything! You are a lab genius."]
+  }
+}

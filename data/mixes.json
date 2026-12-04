@@ -1,0 +1,20 @@
+{
+  "elements": {
+    "water": { "emoji": "💧", "color": "#54fefe", "name": { "es": "Agua", "ca": "Aigua", "en": "Water" } },
+    "fire": { "emoji": "🔥", "color": "#ff7a45", "name": { "es": "Fuego", "ca": "Foc", "en": "Fire" } },
+    "earth": { "emoji": "🪨", "color": "#b98a5e", "name": { "es": "Tierra", "ca": "Terra", "en": "Earth" } },
+    "air": { "emoji": "💨", "color": "#dfe6ff", "name": { "es": "Aire", "ca": "Aire", "en": "Air" } }
+  },
+  "results": [
+    { "id": "sea", "n": 1, "of": ["water", "water"], "emoji": "🌊", "name": { "es": "Mar", "ca": "Mar", "en": "Sea" } },
+    { "id": "sun", "n": 2, "of": ["fire", "fire"], "emoji": "☀️", "name": { "es": "Sol", "ca": "Sol", "en": "Sun" } },
+    { "id": "mountain", "n": 3, "of": ["earth", "earth"], "emoji": "⛰️", "name": { "es": "Montaña", "ca": "Muntanya", "en": "Mountain" } },
+    { "id": "wind", "n": 4, "of": ["air", "air"], "emoji": "🌬️", "name": { "es": "Viento", "ca": "Vent", "en": "Wind" } },
+    { "id": "steam", "n": 5, "of": ["water", "fire"], "emoji": "♨️", "name": { "es": "Vapor", "ca": "Vapor", "en": "Steam" } },
+    { "id": "plant", "n": 6, "of": ["water", "earth"], "emoji": "🌱", "name": { "es": "Planta", "ca": "Planta", "en": "Plant" } },
+    { "id": "rain", "n": 7, "of": ["water", "air"], "emoji": "🌧️", "name": { "es": "Lluvia", "ca": "Pluja", "en": "Rain" } },
+    { "id": "lava", "n": 8, "of": ["fire", "earth"], "emoji": "🌋", "name": { "es": "Lava", "ca": "Lava", "en": "Lava" } },
+    { "id": "energy", "n": 9, "of": ["fire", "air"], "emoji": "⚡", "name": { "es": "Energía", "ca": "Energia", "en": "Energy" } },
+    { "id": "dust", "n": 10, "of": ["earth", "air"], "emoji": "🌫️", "name": { "es": "Polvo", "ca": "Pols", "en": "Dust" } }
+  ]
+}

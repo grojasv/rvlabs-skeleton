@@ -1,0 +1,13 @@
+[
+  {
+    "id": 1,
+    "version": "0.1.0",
+    "date": "2026-12-05",
+    "emoji": "🧪",
+    "text": {
+      "es": "¡Abrimos el laboratorio! Conoce a Pip, mezcla elementos y descubre qué sale. Funciona sin conexión y se instala como app.",
+      "ca": "Obrim el laboratori! Coneix en Pip, barreja elements i descobreix què en surt. Funciona sense connexió i s'instal·la com a app.",
+      "en": "The lab is open! Meet Pip, mix elements and see what comes out. It works offline and installs as an app."
+    }
+  }
+]
