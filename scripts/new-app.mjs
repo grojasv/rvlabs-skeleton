@@ -1,0 +1,135 @@
+// Turns a fresh copy of the skeleton into a new RV Labs app, in place:
+//   node scripts/new-app.mjs --id star-cards --name "Star Cards" --mascot Nova [options]
+// Options (all optional):
+//   --short "Stars"      short_name for the home screen (default: the name)
+//   --prefix stars       the localStorage prefix (default: the id; only an older app moving in keeps its own)
+//   --color "#c2185b"    the app's main colour: buttons, brand, icon background, link preview (default: DOS blue)
+//   --ink "#ffffff"      a readable colour on --color, for the link preview (default: yellow)
+//   --light "#fff4f8"    the light background, also the light theme-color
+//   --dark "#22101a"     the dark background, also the dark theme-color
+//   --port 8771          the local port in the docs and `npm start`
+//   --dry                print what would change, change nothing
+// It replaces the id, name, mascot name, storage prefix, colours, URLs and port everywhere they appear, resets the
+// version to 0.1.0 with a fresh CHANGELOG.md and news, removes the skeleton-only files, and prints what is left to do by hand.
+import { readFileSync, writeFileSync, readdirSync, statSync, rmSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join, relative, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const argv = process.argv.slice(2);
+const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
+const dry = argv.includes('--dry');
+const die = (m) => { console.error(`new-app: ${m}`); process.exit(1); };
+
+const OLD = { id: 'rvlabs-skeleton', name: 'RV Labs Skeleton', short: 'Skeleton', mascot: 'Pip', color: '#0000a8', ink: '#fefe54', light: '#eef3ff', dark: '#0b0b3d', port: '8770' };
+const NEW = {
+  id: opt('id'), name: opt('name'), mascot: opt('mascot'),
+  color: opt('color', OLD.color).toLowerCase(), ink: opt('ink', OLD.ink).toLowerCase(),
+  light: opt('light', OLD.light).toLowerCase(), dark: opt('dark', OLD.dark).toLowerCase(), port: opt('port', OLD.port),
+};
+NEW.short = opt('short', NEW.name);
+NEW.prefix = opt('prefix', NEW.id);
+if (!NEW.id || !NEW.name || !NEW.mascot) die('needs --id, --name and --mascot (see the top of this file)');
+if (!/^[a-z][a-z0-9-]*$/.test(NEW.id)) die('--id is the repo name: lower case, digits and dashes');
+if (!/^[a-z][a-z0-9.-]*$/.test(NEW.prefix)) die('--prefix: lower case, digits, dots and dashes');
+for (const k of ['color', 'ink', 'light', 'dark']) if (!/^#[0-9a-f]{6}$/.test(NEW[k])) die(`--${k} must be #rrggbb`);
+if (!/^\d{2,5}$/.test(NEW.port)) die('--port must be a number');
+if (/['"<>`\\]/.test(NEW.name + NEW.short + NEW.mascot)) die('names cannot contain quotes, < > or backslashes');
+if (!existsSync(join(root, 'scripts', 'new-app.mjs')) || !readFileSync(join(root, 'app.js'), 'utf8').includes(`const ID = '${OLD.id}'`)) die('this is not a fresh copy of the skeleton');
+
+// ---------- the files to touch: every text file but the git folder, node_modules and images ----------
+const TEXT = /\.(html|css|js|mjs|json|webmanifest|md|svg|txt)$|^\.gitignore$/;
+const SKIP = new Set(['.git', 'node_modules', 'package-lock.json']);
+function files(dir) {
+  return readdirSync(dir).flatMap((f) => {
+    if (SKIP.has(f)) return [];
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? files(p) : TEXT.test(f) ? [p] : [];
+  });
+}
+// Files that only make sense in the skeleton: the standard and the tools that apply it live there.
+const REMOVE = ['docs/CONVENTIONS.md', 'docs/NEW-APP.md', 'scripts/new-app.mjs', 'scripts/audit.mjs'];
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const today = new Date().toISOString().slice(0, 10);
+
+const changed = new Map();
+function edit(file, fn) {
+  const before = changed.get(file) ?? readFileSync(file, 'utf8');
+  const after = fn(before);
+  if (after !== before) changed.set(file, after);
+}
+const all = files(root).filter((f) => !REMOVE.includes(relative(root, f)));
+
+// The storage prefix first (one line in app.js, one in sound.js), while the old id is still there to find.
+if (NEW.prefix !== NEW.id) {
+  edit(join(root, 'app.js'), (s) => s.replace(`const STORE = '${OLD.id}'`, `const STORE = '${NEW.prefix}'`));
+  edit(join(root, 'sound.js'), (s) => s.replace(`const KEY = '${OLD.id}.mute'`, `const KEY = '${NEW.prefix}.mute'`));
+}
+// The brand in the top bar: all words but the last, then the last one in bold.
+const words = NEW.name.split(' '), last = words.pop();
+edit(join(root, 'index.html'), (s) => s.replace(/<a class="brand" href="#\/">.*?<\/a>/, `<a class="brand" href="#/">${words.length ? `<span>${words.join(' ')}</span> ` : ''}<b>${last}</b></a>`));
+edit(join(root, 'manifest.webmanifest'), (s) => s.replace(`"short_name": "${OLD.short}"`, `"short_name": "${NEW.short}"`));
+for (const f of all) {
+  edit(f, (s) => s
+    .replaceAll(OLD.name, NEW.name)
+    .replaceAll(OLD.id, NEW.id)
+    .replace(new RegExp(`\\b${escRe(OLD.mascot)}\\b`, 'g'), NEW.mascot)
+    .replace(new RegExp(`(localhost:|serve\\.mjs |http\\.server )${OLD.port}\\b`, 'g'), `$1${NEW.port}`)
+    .replace(/(\|\| )8770\b/, `$1${NEW.port}`));
+}
+// Colours, only where they mean the app's theme (the mascot keeps its own colours until it is redrawn).
+const themed = ['index.html', 'manifest.webmanifest', 'style.css', 'scripts/make-icons.mjs', 'scripts/og.mjs'].map((f) => join(root, f));
+for (const f of themed) {
+  edit(f, (s) => {
+    for (const k of ['color', 'light', 'dark']) s = s.replace(new RegExp(escRe(OLD[k]), 'gi'), NEW[k]);
+    return f.endsWith('og.mjs') ? s.replace(`arg('ink', '${OLD.ink}')`, `arg('ink', '${NEW.ink}')`) : s;
+  });
+}
+// A fresh start: version 0.1.0, today, one changelog entry and one news entry.
+edit(join(root, 'app.js'), (s) => s.replace(/const VERSION = '[^']+'/, "const VERSION = '0.1.0'"));
+edit(join(root, 'sw.js'), (s) => s.replace(/const CACHE = '[^']+'/, `const CACHE = '${NEW.id}-0.1.0'`));
+changed.set(join(root, 'CHANGELOG.md'), `# Changelog
+
+All notable changes to ${NEW.name}. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
+
+## [0.1.0] - ${today}
+### Added
+- Started from [rvlabs-skeleton](https://github.com/grojasv/rvlabs-skeleton): the shared shell, the intro, the service worker and the scripts.
+- Service worker cache \`${NEW.id}-0.1.0\`.
+`);
+changed.set(join(root, 'data', 'news.json'), `${JSON.stringify([{
+  id: 1, version: '0.1.0', date: today, emoji: '🧪',
+  text: { es: `¡Abrimos! Conoce a ${NEW.mascot}.`, ca: `Obrim! Coneix ${NEW.mascot}.`, en: `We are open! Meet ${NEW.mascot}.` },
+}], null, 2)}\n`);
+const pkg = JSON.parse(changed.get(join(root, 'package.json')) ?? readFileSync(join(root, 'package.json'), 'utf8'));
+delete pkg.scripts.audit;
+changed.set(join(root, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
+// The conventions stay in the skeleton: links point there, and the skeleton-only sections go.
+const STANDARD = 'https://github.com/grojasv/rvlabs-skeleton/blob/main/docs/CONVENTIONS.md';
+for (const f of all) edit(f, (s) => s.replace(/\]\((?:docs\/)?CONVENTIONS\.md\)/g, `](${STANDARD})`).replace(/`docs\/CONVENTIONS\.md`/g, `the [RV Labs conventions](${STANDARD})`));
+edit(join(root, 'docs', 'DEVELOPMENT.md'), (s) => s.replace(/\n## (Start a new app|Audit an app)[\s\S]*?(?=\n## |$)/g, '\n'));
+edit(join(root, 'README.md'), (s) => s.replace(/\[Start a new app\]\(docs\/NEW-APP\.md\) · /, '').replace(/\[Conventions\]\([^)]*\) · /, ''));
+
+// ---------- write ----------
+for (const [f, s] of changed) {
+  console.log(`${dry ? 'would change' : 'changed'} ${relative(root, f)}`);
+  if (!dry) writeFileSync(f, s);
+}
+for (const f of REMOVE) if (existsSync(join(root, f))) { console.log(`${dry ? 'would remove' : 'removed'} ${f}`); if (!dry) rmSync(join(root, f)); }
+if (dry) process.exit(0);
+
+// The link preview shows the name, so it is redrawn now when Chrome is there; the icons only change with the mascot.
+try { execFileSync(process.execPath, [join(root, 'scripts', 'og.mjs'), '--bg', NEW.color, '--ink', NEW.ink], { stdio: 'inherit' }); } catch { console.log('(icons/og.png not redrawn: run `npm install` and `npm run og` later)'); }
+console.log(`
+${NEW.name} (${NEW.id}) is ready to make your own. Left to do by hand:
+ 1. Draw ${NEW.mascot} in mascot.js (same API: svg(pose), head(pose), the part classes), then \`npm run icons\`.
+ 2. Write the description: <meta name="description"> (ES) and og:description (EN) in index.html, and the manifest's description.
+ 3. Rewrite data/lines.json in ${NEW.mascot}'s voice, the hello and mascotLabel strings in app.js, and the news text.
+ 4. Replace the example feature: lab.js, mix.js, data/mixes.json, their tests in scripts/test.mjs, their checks in
+    scripts/validate.mjs and scripts/test-browser.mjs, and their lines in sw.js SHELL and index.html.
+ 5. Check the dark --brand colour in style.css (yellow now) and the intro layer's colours against your main colour.
+ 6. Fill in SPEC.md and the summary at the top of CLAUDE.md; README.md: the pitch, "What it does" and the image alt texts.
+ 7. \`npm run og\`, then \`npm run shots\` once the app has real screens (README images), and look at every PNG.
+ 8. \`npm test\`, commit, create the GitHub repo ${NEW.id}, turn on Pages (main, root), and add the app to rvlabs-website projects.js.
+ 9. Check it with the skeleton: node ../rvlabs-skeleton/scripts/audit.mjs .`);
