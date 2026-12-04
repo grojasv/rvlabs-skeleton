@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const Mascot = require(join(root, 'mascot.js'));
-const ICON_BG = '#0000a8', RAYS = '#2323c8', RING = '#fefe54', INK = '#14124a';
+const ICON_BG = '#0000a8', RING = '#fefe54', INK = '#14124a';
+// The rays are the background mixed with a little white, so they follow any background colour.
+const RAYS = `#${[1, 3, 5].map((i) => Math.round(parseInt(ICON_BG.slice(i, i + 2), 16) * 0.86 + 255 * 0.14).toString(16).padStart(2, '0')).join('')}`;
 mkdirSync(join(root, 'icons'), { recursive: true });
 mkdirSync(join(root, 'docs'), { recursive: true });
 

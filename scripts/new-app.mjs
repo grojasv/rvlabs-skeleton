@@ -40,7 +40,7 @@ if (!existsSync(join(root, 'scripts', 'new-app.mjs')) || !readFileSync(join(root
 
 // ---------- the files to touch: every text file but the git folder, node_modules and images ----------
 const TEXT = /\.(html|css|js|mjs|json|webmanifest|md|svg|txt)$|^\.gitignore$/;
-const SKIP = new Set(['.git', 'node_modules', 'package-lock.json']);
+const SKIP = new Set(['.git', 'node_modules']);
 function files(dir) {
   return readdirSync(dir).flatMap((f) => {
     if (SKIP.has(f)) return [];
@@ -75,8 +75,7 @@ for (const f of all) {
     .replaceAll(OLD.name, NEW.name)
     .replaceAll(OLD.id, NEW.id)
     .replace(new RegExp(`\\b${escRe(OLD.mascot)}\\b`, 'g'), NEW.mascot)
-    .replace(new RegExp(`(localhost:|serve\\.mjs |http\\.server )${OLD.port}\\b`, 'g'), `$1${NEW.port}`)
-    .replace(/(\|\| )8770\b/, `$1${NEW.port}`));
+    .replace(new RegExp(`\\b${OLD.port}\\b`, 'g'), NEW.port)); // the port is the only 8770 in the repo
 }
 // Colours, only where they mean the app's theme (the mascot keeps its own colours until it is redrawn).
 const themed = ['index.html', 'manifest.webmanifest', 'style.css', 'scripts/make-icons.mjs', 'scripts/og.mjs'].map((f) => join(root, f));
@@ -119,8 +118,11 @@ for (const [f, s] of changed) {
 for (const f of REMOVE) if (existsSync(join(root, f))) { console.log(`${dry ? 'would remove' : 'removed'} ${f}`); if (!dry) rmSync(join(root, f)); }
 if (dry) process.exit(0);
 
-// The link preview shows the name, so it is redrawn now when Chrome is there; the icons only change with the mascot.
-try { execFileSync(process.execPath, [join(root, 'scripts', 'og.mjs'), '--bg', NEW.color, '--ink', NEW.ink], { stdio: 'inherit' }); } catch { console.log('(icons/og.png not redrawn: run `npm install` and `npm run og` later)'); }
+// The icons (new background) and the link preview (new name and colours) are redrawn now, when Chrome is there.
+try {
+  execFileSync(process.execPath, [join(root, 'scripts', 'make-icons.mjs')], { stdio: 'ignore' });
+  execFileSync(process.execPath, [join(root, 'scripts', 'og.mjs'), '--bg', NEW.color, '--ink', NEW.ink], { stdio: 'inherit' });
+} catch { console.log('(icons not redrawn: run `npm install`, then `npm run icons` and `npm run og`)'); }
 console.log(`
 ${NEW.name} (${NEW.id}) is ready to make your own. Left to do by hand:
  1. Draw ${NEW.mascot} in mascot.js (same API: svg(pose), head(pose), the part classes), then \`npm run icons\`.
