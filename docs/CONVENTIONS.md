@@ -24,7 +24,7 @@ No emoji in headings, no badges. Plain words, short sentences.
 ## 2. Browser-facing conventions
 All in `index.html`, the manifest and `icons/`. `scripts/validate.mjs` checks each one.
 - `<html lang>`: the default language. `viewport` with `viewport-fit=cover`, so the safe areas work.
-- `<title>`: `Name · Mascot` when the mascot has a name (`Padel Score · Bolo`).
+- `<title>`: `Name · Mascot` when the mascot has a name (`Padel Score · Bolo`). A title without the mascot on purpose goes in `app.json` `title` (the audit accepts it then).
 - `<meta name="description">`: one sentence in the default language, the same as the manifest's description.
 - Favicon: `icons/icon.svg` with the mascot's head, `<link rel="icon" href="icons/icon.svg" type="image/svg+xml">`, plus a PNG fallback
   (`icons/favicon-32.png`) and `apple-touch-icon.png`. All made by `scripts/make-icons.mjs`: never edit them by hand.
@@ -181,7 +181,7 @@ checks the file and every place below, `--write` rewrites those places (only the
 | `id` | yes | the repo name, kebab-case | URL, cache name `<id>-<version>`, intro key, `package.json` name, `const ID` |
 | `name` | yes | the app's name | README `<h1>`, `const NAME`, the shelf |
 | `mascot` | yes | the mascot's name | `<title>` (`Name · Mascot`), the shelf's host |
-| `title` | no | `<title>`, `og:title`, manifest `name`. Default `name · mascot` (set it when the mascot has the app's name) | head, manifest |
+| `title` | no | `<title>`, `og:title`, manifest `name`. Default `name · mascot`. Set it when the mascot has the app's name: the audit's `title` check then accepts a title without ` · Mascot` because `app.json` says so | head, manifest |
 | `short` | no | the home-screen name. Default `name` | manifest `short_name` |
 | `pitch` | yes | one line in English | README, `og:description`, the shelf's default blurb, `og.png` |
 | `description` | yes | one sentence in the default language | `<meta name="description">`, manifest `description` |

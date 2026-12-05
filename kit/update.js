@@ -37,7 +37,7 @@
       if (started || !navigator.serviceWorker || !location.protocol.startsWith('http')) return;
       started = true;
       let hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.register(new URL(sw, Kit.base || location.href)).then((r) => {
+      navigator.serviceWorker.register(Kit.base ? Kit.url(sw) : sw).then((r) => {
         reg = r;
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') r.update().catch(() => { /* offline */ });

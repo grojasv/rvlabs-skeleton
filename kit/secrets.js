@@ -3,6 +3,7 @@
  *     mascot    CSS selector of the mascot the player taps (default '#heroMascot, [data-kit-mascot]')
  *     taps      quick taps that make the secret: `taps` taps, each within `within` ms of the first. The app's own reaction
  *               to a tap (speaking, wiggling) still happens on every tap: the kit only listens, it never stops a click.
+ *               It listens in the capture phase, so a tap counts even when the app redraws the mascot in its own click handler.
  *     moves     the silly moves the kit picks from: ['spin', 'jump', 'confetti'] (any subset), or a function(el) of the app's
  *     line      () => the secret line. Default: pool "secret" of data/lines.json (in the current language), else the kit's own
  *     say       (text) => show and speak it. Default: Kit.ctx.say, else Kit.toast
@@ -38,7 +39,7 @@
 
   function loadPool() {
     if (!pool) {
-      pool = fetch(new URL('data/lines.json', Kit.base), { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+      pool = fetch(Kit.url('data/lines.json'), { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
         .then((j) => (j && j.secret) || null);
     }
     return pool;
@@ -74,7 +75,13 @@
   async function react(el) {
     if (!el) return;
     o = o || {};
-    if (Kit.calm()) { el.classList.add('kit-glow'); setTimeout(() => el.classList.remove('kit-glow'), 1600); }
+    if (Kit.calm()) {
+      // The glow goes on top of the mascot's own filter (a halo, say), which would otherwise win over the kit's class.
+      const own = el.classList.contains('kit-glow') ? null : getComputedStyle(el).filter;
+      if (own && own !== 'none') el.style.setProperty('--kit-glow-base', own);
+      el.classList.add('kit-glow');
+      setTimeout(() => { el.classList.remove('kit-glow'); el.style.removeProperty('--kit-glow-base'); }, 1600);
+    }
     else if (typeof o.moves === 'function') o.moves(el);
     else {
       const moves = o.moves || ['spin', 'jump', 'confetti'];
@@ -133,15 +140,25 @@
     if (started) return;
     started = true;
     // Quick taps on the mascot. Only listens: the app's own reaction to each tap goes on as before.
+    // It listens in the capture phase and reads the tap's path, so a tap still counts when the app redraws the mascot
+    // inside its own click handler (the tapped node is gone from the page by the time a bubbling listener would look).
     let times = [];
+    const hit = (e) => {
+      const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+      for (const n of path.length ? path : [e.target]) if (n && n.nodeType === 1 && n.matches && n.matches(o.mascot)) return n;
+      return (e.target && e.target.closest && e.target.closest(o.mascot)) || null;
+    };
     document.addEventListener('click', (e) => {
-      const el = e.target.closest && e.target.closest(o.mascot);
+      const el = hit(e);
       if (!el) return;
       const now = Date.now();
       times = times.filter((x) => now - x < o.within);
       times.push(now);
-      if (times.length >= o.taps) { times = []; if (!busy()) react(el); }
-    });
+      if (times.length < o.taps) return;
+      times = [];
+      // After the app's own handlers: if they drew a new mascot, the reaction goes on the new one.
+      setTimeout(() => { if (!busy()) react(el.isConnected ? el : document.querySelector(o.mascot) || el); }, 0);
+    }, true);
     document.addEventListener('animationend', clear);
     if (o.party === false) return;
     // The Konami code on a keyboard.

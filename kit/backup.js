@@ -1,14 +1,24 @@
 /* RV Labs kit: backup and restore. Everything lives only on the phone, so the player can keep a copy in a file.
- *   Kit.backup.start({ id, name, version, prefix, keys, skip, describe, more = true })
+ *   Kit.backup.start({ id, name, version, prefix, keys, skip, describe, more = true, collect, beforeRestore, restore, icons, counts })
  *       Defaults come from Kit.ctx and app.json (id, name, prefix, backup.keys, backup.skip). keys: only these keys (without the prefix);
  *       default every key under the prefix. skip: keys never saved nor replaced (default: backupAt, the kit's own note).
- *       describe(data) → [lines]: what a file holds, in the player's words ("12 ratings"), shown before an import.
+ *       describe(data, file) → [lines]: what a file holds, in the player's words ("12 ratings"), shown before an import.
  *       more: adds the "Your data" section to the More sheet (Kit.more, from kit/footer.js).
+ *     Data that does not live in localStorage (IndexedDB, the Cache API, a file of the app's):
+ *       collect()                  async; whatever it returns (JSON) goes in the file as `extra`. Awaited before the file is written.
+ *       beforeRestore(file)        async; awaited after the player says yes and before anything is written. false cancels.
+ *       restore(extra, file)       async; puts `extra` back. Awaited before localStorage is written and the app reloads.
+ *       If either throws, nothing in localStorage changes, the player reads bkFail and the app does not reload. An older file
+ *       has no `extra`: restore gets undefined and decides. If collect throws, no file is written and the player reads bkExportFail.
+ *     The look:
+ *       icons    { export: '💾', import: '📂' }: the icons on the two buttons ('' for none)
+ *       counts   the line that says what the copy replaces: false leaves it out, a function (incoming, current, file) => text
+ *                writes it. Default: bkCounts (bkCountsEmpty when the phone has nothing yet), in plain words.
  *   Kit.backup.open()               the same section in its own sheet (for an app with its own settings screen)
  *   Kit.backup.section(el)          draws the section into any element of the app's
  *   Kit.backup.exportFile()         writes the file: the share sheet on a phone that can share files, a download elsewhere
  *   Kit.backup.importFile(file)     reads a file, checks it, shows what it will replace, asks, restores and reloads
- * The file: { rvlabs: 'backup', app, kit, version, date, prefix, data: { key: value }, raw: { key: 'string' } }. `data` holds the JSON
+ * The file: { rvlabs: 'backup', app, kit, version, date, prefix, data: { key: value }, raw: { key: 'string' }, extra }. `data` holds the JSON
  * values; `raw` the few values an older app saved as plain strings, so a restore writes back exactly what was there.
  * A file from another app is never imported. An older file in the same shape ({ app, data }, with `at` for the date) is accepted too.
  * Pure part, for tests (storage is anything shaped like localStorage):
@@ -33,11 +43,15 @@
     bkAsk: { es: '¿Cambiar los datos de este teléfono por los de la copia?', ca: 'Vols canviar les dades d’aquest telèfon per les de la còpia?', en: 'Replace the data on this phone with the copy?' },
     bkFrom: { es: 'Copia del {d}, versión {v}', ca: 'Còpia del {d}, versió {v}', en: 'Copy from {d}, version {v}' },
     bkFromV: { es: 'Copia de la versión {v}', ca: 'Còpia de la versió {v}', en: 'Copy from version {v}' },
-    bkCounts: { es: 'En la copia: {n} datos guardados. En este teléfono: {m}, que se borran.', ca: 'A la còpia: {n} dades desades. En aquest telèfon: {m}, que s’esborren.', en: 'In the copy: {n} saved items. On this phone: {m}, which are replaced.' },
+    bkCounts: { es: 'Lo que tienes ahora en este teléfono se borra y se queda lo de la copia.', ca: 'El que tens ara en aquest telèfon s’esborra i es queda el de la còpia.', en: 'What is on this phone now is wiped and the copy takes its place.' },
+    bkCountsEmpty: { es: 'Este teléfono aún no tiene nada guardado: se queda lo de la copia.', ca: 'Aquest telèfon encara no té res desat: es queda el de la còpia.', en: 'Nothing is saved on this phone yet: the copy goes in as it is.' },
+    bkExportFail: { es: 'No se ha podido guardar la copia. Prueba otra vez.', ca: 'No s’ha pogut desar la còpia. Torna-ho a provar.', en: 'The copy could not be saved. Try again.' },
+    bkFail: { es: 'No se ha podido recuperar la copia. Tus datos siguen como estaban.', ca: 'No s’ha pogut recuperar la còpia. Les teves dades continuen com estaven.', en: 'The copy could not be restored. Your data is as it was.' },
     bkReplace: { es: 'Sí, cambiar mis datos', ca: 'Sí, canvia les meves dades', en: 'Yes, replace my data' },
     cancel: { es: 'Cancelar', ca: 'Cancel·la', en: 'Cancel' },
   });
 
+  const COUNTS = Kit.STR.bkCounts; // an app that rewords bkCounts (Kit.strings) keeps its line, also on an empty phone
   const FORMAT = 'backup';
   const KEY_RE = /^[\w.@:-]{1,120}$/;
 
@@ -105,6 +119,10 @@
   async function exportFile() {
     const x = o();
     const obj = pack(localStorage, { id: x.id, prefix: x.prefix, keys: x.keys, skip: x.skip, version: x.version });
+    if (typeof x.collect === 'function') {
+      const extra = await x.collect();
+      if (extra !== undefined) obj.extra = extra;
+    }
     const name = `${x.id}-${new Date().toISOString().slice(0, 10)}.json`;
     const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
     let shared = false;
@@ -137,12 +155,14 @@
       return { ok: false, error: c.error };
     }
     const p = plan(localStorage, obj, x);
-    const lines = (x.describe ? [].concat(x.describe(Object.assign({}, obj.data)) || []) : []).filter(Boolean);
+    const lines = (x.describe ? [].concat(x.describe(Object.assign({}, obj.data), obj) || []) : []).filter(Boolean);
+    const counts = x.counts === false ? '' : typeof x.counts === 'function' ? x.counts(p.incoming, p.current, obj) : Kit.t(p.current || Kit.STR.bkCounts !== COUNTS ? 'bkCounts' : 'bkCountsEmpty', { n: p.incoming, m: p.current });
     const confirm = document.createElement('div');
     confirm.className = 'kit-bk-confirm';
     confirm.innerHTML = `<p class="kit-bk-ask"><b>${esc(Kit.t('bkAsk'))}</b></p>
       <ul class="kit-bk-facts"><li>${esc(obj.date || obj.at ? Kit.t('bkFrom', { d: day(obj.date || obj.at), v: obj.version || '?' }) : Kit.t('bkFromV', { v: obj.version || '?' }))}</li>
-      ${lines.map((l) => `<li>${esc(l)}</li>`).join('')}<li>${esc(Kit.t('bkCounts', { n: p.incoming, m: p.current }))}</li></ul>
+      ${lines.map((l) => `<li>${esc(l)}</li>`).join('')}${counts ? `<li class="kit-bk-counts">${esc(counts)}</li>` : ''}</ul>
+      <p class="kit-bk-fail" role="alert" hidden></p>
       <div class="kit-row"><button type="button" class="btn small kit-btn kit-danger kit-bk-yes">${esc(Kit.t('bkReplace'))}</button>
       <button type="button" class="btn small ghost kit-btn kit-bk-no">${esc(Kit.t('cancel'))}</button></div>`;
     const host = box || Kit.sheet.open({ title: Kit.t('bkTitle'), className: 'kit-backup' }).body;
@@ -152,7 +172,25 @@
       confirm.querySelector('.kit-bk-no').addEventListener('click', () => {
         confirm.remove(); host.querySelector('.kit-bk-main')?.removeAttribute('hidden'); resolve({ ok: false, error: 'cancel' });
       });
-      confirm.querySelector('.kit-bk-yes').addEventListener('click', () => {
+      const yes = confirm.querySelector('.kit-bk-yes');
+      yes.addEventListener('click', async () => {
+        if (yes.disabled) return;
+        yes.disabled = true;
+        try {
+          // The app's own steps first: if one fails, localStorage is still as it was.
+          if (typeof x.beforeRestore === 'function' && (await x.beforeRestore(obj)) === false) {
+            confirm.remove(); host.querySelector('.kit-bk-main')?.removeAttribute('hidden'); resolve({ ok: false, error: 'cancel' });
+            return;
+          }
+          if (typeof x.restore === 'function') await x.restore(obj.extra, obj);
+        } catch (e) {
+          play('oops');
+          const msg = confirm.querySelector('.kit-bk-fail');
+          msg.textContent = Kit.t('bkFail'); msg.hidden = false;
+          yes.disabled = false;
+          resolve({ ok: false, error: 'restore', cause: e });
+          return;
+        }
         restore(localStorage, obj, x);
         Kit.store(x.prefix).set('backupAt', new Date().toISOString()); // the file just read is a copy
         resolve({ ok: true });
@@ -164,14 +202,21 @@
   function section(el) {
     const x = o();
     const at = Kit.store(x.prefix).get('backupAt');
+    const icons = Object.assign({ export: '💾', import: '📂' }, x.icons || {});
+    const ic = (k) => (icons[k] ? `${esc(icons[k])} ` : '');
     el.innerHTML = `<div class="kit-bk-main"><p class="kit-bk-hint">${esc(Kit.t('bkHint'))}</p>
       <p class="kit-bk-last"><b>${esc(at ? Kit.t('bkLast', { d: day(at) }) : Kit.t('bkNever'))}</b></p>
-      <div class="kit-row"><button type="button" class="btn small kit-btn kit-bk-export">💾 ${esc(Kit.t('bkExport'))}</button>
-      <label class="btn small ghost kit-btn kit-bk-import">📂 ${esc(Kit.t('bkImport'))}<input type="file" accept="application/json,.json" hidden></label></div>
+      <div class="kit-row"><button type="button" class="btn small kit-btn kit-bk-export">${ic('export')}${esc(Kit.t('bkExport'))}</button>
+      <label class="btn small ghost kit-btn kit-bk-import">${ic('import')}${esc(Kit.t('bkImport'))}<input type="file" accept="application/json,.json" hidden></label></div>
       <p class="kit-bk-msg" role="alert" hidden></p></div>`;
     el.querySelector('.kit-bk-export').addEventListener('click', async () => {
       play('pop');
-      if (await exportFile()) { section(el); say(Kit.t('bkDone')); }
+      let ok = false;
+      try { ok = await exportFile(); } catch (e) {
+        const m = el.querySelector('.kit-bk-msg'); m.textContent = Kit.t('bkExportFail'); m.hidden = false;
+        return;
+      }
+      if (ok) { section(el); say(Kit.t('bkDone')); }
     });
     el.querySelector('input[type=file]').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];

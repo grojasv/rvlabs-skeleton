@@ -9,8 +9,10 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 - Every string the player sees ships in ES, CA and EN, follows the app's language switch, and can be overridden: `Kit.strings({ key: { es, ca, en } })`.
 - Every colour in `kit/kit.css` is a custom property with a fallback: `var(--kit-accent, var(--brand, #0000a8))`. The kit picks up an app's
   `--brand`, `--ink`, `--card`, `--edge`, `--muted` tokens when it has them, and an app can set the `--kit-*` ones to change only the kit.
-- The kit's markup reuses the app classes the apps already share (`btn`, `card`, `ver`, `news`, `back`, `title`), plus a `kit-*` class on
-  everything, so an app's own CSS styles it and tests can find it.
+  With none of them, it ends in a value that works light or dark: `Canvas` and `CanvasText` (they follow `color-scheme`), `currentColor`.
+- The kit's markup reuses the app classes the apps already share (`btn`, `ver`, `news`, `back`, `title`), plus a `kit-*` class on
+  everything, so an app's own CSS styles it and tests can find it. Since 1.2 it never puts `card` or `intro` on anything by default:
+  those names meant other things in some apps (What's new entries are `kit-news-item`, the intro class is `kit-intro`).
 - The kit has its own version (`kit/VERSION` = `Kit.VERSION` in `core.js` = `kit/MANIFEST.json`), separate from the app's.
 
 ## Files
@@ -77,20 +79,33 @@ Kit.config({ id: 'star-cards', name: 'Star Cards', version: VERSION, prefix: 'st
 const store = Kit.store('star-cards');   // get(k, d), set(k, v), del(k), keys(); JSON values; never throws
 Kit.t('close'); Kit.t({ es, ca, en }, { n: 3 }); Kit.strings({ bkTitle: { es: 'Copia', ca: 'Còpia', en: 'Copy' } });
 Kit.sheet.open({ title, body: '<p>…</p>', className, onClose });   // → { el, body, close }
-Kit.app().then((appJson) => …); Kit.base; Kit.calm(); Kit.esc(s); Kit.toast(text);
+Kit.app().then((appJson) => …); Kit.base; Kit.url('data/lines.json'); Kit.calm(); Kit.esc(s); Kit.toast(text);
 ```
+`Kit.base` never throws: on `about:blank` or a `data:` page (an icon script that loads the kit inline) it is the page's base when it has
+one, else `''`. `Kit.url(path)` is the path as a full URL from `Kit.base`, or the path itself when there is no base; every kit module fetches through it.
 Every module takes its defaults from `Kit.config` and `app.json`, so most calls need no options. `prefix` defaults to `id`.
 `say` is how the mascot speaks (secret lines, backup messages); `toast` replaces the kit's own toast.
 
 ### intro.js
-In `<head>`: `<script src="kit/intro.js" data-id="<id>"></script>` decides (once per app open in `sessionStorage '<id>.intro'`, hub only,
-never with reduced motion or with the app's calm setting `data-calm-key`, `?intro` forces it) and adds the class `intro` to `<html>`.
-The app's CSS hides the app while it is on: `.intro body > :not(.intro-layer) { visibility: hidden; }`. Later, the effects file plays it:
+In `<head>`: `<script src="kit/intro.js" data-id="<id>"></script>` decides (hub only, never with reduced motion or with the app's calm
+setting `data-calm-key`, `?intro` forces it) and adds the class `kit-intro` to `<html>`. `kit.css` hides the app while it is on
+(`.kit-intro body > :not(.kit-intro-layer)`), so the app needs no CSS for that. Later, the effects file plays it:
 ```js
 Kit.intro.play({ html: `<div class="intro-mascot">${Mascot.svg('cheer')}</div><h1 class="intro-name">…</h1>`, ms: 2000, onSkip: () => Sound.play('tap') });
+Kit.intro.play({ html, into: '#hero', layerClass: 'hero-intro' });   // in place: inside an element, the rest of the page shows and works
 Kit.intro.on   // true while decided or playing: delay a "new version" line until it is over
 ```
-Options on the tag: `data-class`, `data-hub` (a regular expression for the hub's hash), `data-calm-key`, `data-ms` (safety timer).
+- Once per app open: `sessionStorage '<id>.intro'` is set only when the intro is decided. A first open on a deep link, with reduced motion
+  or the calm setting leaves it free for the hub; a `play()` that comes after the safety timer (it never showed) frees it again.
+- The layer has the classes `kit-intro-layer` and `layerClass` (default `intro-layer`, the app's look) and the id `intro`.
+- A tap anywhere skips it, and that tap ends there: the click it makes never lands on the page that shows up under the finger, however
+  long the finger stays down.
+- `into` (an element or a selector): the layer covers only that box (`position: absolute; inset: 0`, class `kit-intro-inplace`; the kit
+  gives a static host `position: relative` while it plays), the page is not hidden and works, and there is no `hubClass`.
+  Add `data-inplace` to the tag too, so the page is never hidden before `play()` either.
+- Options on the tag: `data-class` (default `kit-intro`; with any other class the app hides the page itself:
+  `.<class> body > :not(.kit-intro-layer) { visibility: hidden; }`), `data-hub` (a regular expression for the hub's hash), `data-calm-key`,
+  `data-ms` (safety timer, default 3500), `data-inplace`.
 
 ### update.js
 ```js
@@ -121,14 +136,30 @@ Kit.news.changelog(view, { url: 'CHANGELOG.md', back: '#/news' });
 ```
 A first visit counts everything as seen; a returning player from before What's new (`returning`) gets the newest entry as news.
 Entries: `{ id, version, date: 'YYYY-MM-DD', emoji, text: { es, ca, en } }`, newest first; `id` grows and is never reused.
+- Each entry is `<li class="kit-news-item">` inside `<ul class="news kit-news">`; `kit.css` draws it as a card from the tokens.
+  `Kit.news.create({ …, itemClass: 'card' })` adds classes of the app's (kit 1.0 and 1.1 always put `card` there).
+- `page(view, { subtitle })` and `sheet({ subtitle })`: a line under the title (text or `{ es, ca, en }`), `<p class="kit-news-sub">`.
 
 ### footer.js
 ```js
 const footer = Kit.footer.mount(document.getElementById('foot'), { news: { href: '#/news', unseen: () => news.unseen() } });
-L.onChange(() => footer.render());
+// it redraws itself when the language changes; call footer.render() when the news were seen or what `before` shows changed
 Kit.more.add({ id: 'about', order: 20, title: { es, ca, en }, render: (box, sheet) => { box.innerHTML = '…'; } });
 ```
-`news` can also be a `Kit.news` controller (the link opens its sheet). `install: false` or `more: false` leave those out; `before` adds HTML above.
+`news` can also be a `Kit.news` controller (the link opens its sheet). `install: false` or `more: false` leave those out.
+- **It redraws itself on a language change** (it watches `<html lang>`, which `Kit.i18n` sets, as should any app's own switch):
+  no `L.onChange(() => footer.render())` needed. `lang: false` turns that off; `footer.stop()` stops it. Call `render()` for anything
+  else that changed (the news were seen, the data behind `before` changed).
+- `before`: HTML above it all, or a function that returns it, called on every draw (so it follows the language too).
+- `links: [{ label | key, href | onClick }]`: extra links on the line, after More and before RV Labs. `label` is plain text or
+  `{ es, ca, en }`, `key` a kit string (`Kit.strings`). With `href` it is `<a class="kit-link">` (`http…` opens a new tab), and `onClick`
+  runs too if given; with `onClick` alone it is `<button class="kit-link kit-link-btn">`, drawn like the More button.
+- `versionOnly: true`: `before` and `<p class="ver kit-ver"><span class="kit-ver-name">Name v1.2.0</span></p>`, nothing else (a game page in a hub).
+```js
+Kit.footer.mount(foot, { news, before: () => `<p class="note">${t('disclaimer')}</p>`,
+  links: [{ label: { es: 'Ayuda', ca: 'Ajuda', en: 'Help' }, href: '#/help' }, { key: 'bkTitle', onClick: () => Kit.backup.open() }] });
+Kit.footer.mount(gameFoot, { versionOnly: true });
+```
 
 ### backup.js
 ```js
@@ -145,6 +176,24 @@ Kit.backup.open(); Kit.backup.exportFile(); Kit.backup.importFile(file);
   saved as plain strings (not JSON) go in `raw`, so a restore writes back the same bytes. An older file of the app's own (`{ app, data }`,
   with `at` for the date, like heladero-loco's) imports too.
 - **Pure part, for tests:** `pack(storage, opts)`, `check(obj, { id })`, `plan(storage, obj, opts)`, `restore(storage, obj, opts)`; `storage` is anything shaped like `localStorage`.
+- **Data outside localStorage** (IndexedDB, the Cache API), options of `start()`:
+  - `collect: async () => json`: awaited on export; what it returns goes in the file as `extra`. If it throws, no file is written and the
+    player reads `bkExportFail`.
+  - `beforeRestore: async (file) => …`: awaited after the player says yes, before anything is written. Returning `false` cancels.
+  - `restore: async (extra, file) => …`: awaited next; puts `extra` back (an older file has none: `extra` is `undefined`).
+  - Only after both, localStorage is written and the app reloads. If either throws, localStorage is untouched, the player reads
+    `bkFail` (`.kit-bk-fail`) in the confirmation and the app does not reload.
+- **The look:** `icons: { export: '💾', import: '📂' }` (`''` for none). `counts`: the line that says what the copy replaces; `false`
+  leaves it out, `(incoming, current, file) => text` writes it. The default is plain: "What is on this phone now is wiped and the copy
+  takes its place" (`bkCounts`), or "Nothing is saved on this phone yet: the copy goes in as it is" (`bkCountsEmpty`). An app that
+  rewords `bkCounts` with `Kit.strings` keeps its own line in both cases (`{n}` and `{m}` are still there).
+- `describe(data, file)` gets the whole file as a second argument (for `extra`).
+```js
+Kit.backup.start({
+  collect: async () => ({ photos: await db.all('photos') }),
+  restore: async (extra) => { await db.clear('photos'); if (extra) await db.putAll('photos', extra.photos); },
+});
+```
 
 ### season.js
 ```js
@@ -162,6 +211,15 @@ Kit.season.start();   // reads app.json: costume, birthday, seasons. Dresses eve
 The first that matches wins. `?season=christmas` forces one, `?season=none` none. `app.json` `"seasons": false` turns them off,
 `"seasons": { "skip": ["summer"] }` leaves some out. The accessory goes **inside** the mascot's own group (`into`), so it moves with
 every animation of that group, and a `MutationObserver` dresses the mascot again whenever the app redraws it. The mascot SVG needs `overflow: visible` (kit.css sets it).
+
+**The room a hat needs.** A hat rises above the mascot's box and can hide what is above it. The kit measures how far (from the
+accessory's own drawing and the transform attributes up to the `<svg>`, against its `viewBox`; CSS animations do not count) and tells the app:
+- `Kit.season.room(svgOrSelector)` → that room as a share of the mascot's height (`0` when bare). Default target: the first one on the page.
+- On the holder (the SVG's parent element): `--kit-hat-room` (the share, unitless) and `--kit-hat-room-px` (in pixels at the mascot's
+  current size, measured again on a resize). Neither exists while the mascot is bare, so a fallback of `0` covers every other day.
+```css
+.hero .mascot { padding-top: var(--kit-hat-room-px, 0px); }   /* the skeleton's Pip */
+```
 
 **The costume** (`app.json` `costume`, or a list of them for an app with several heads) says where things go, in the mascot's own SVG units,
 in the coordinate system of the group named by `into`:
@@ -184,6 +242,9 @@ in the coordinate system of the group named by `into`:
   parts, then the hat), `beside` (never touch the head: a prop in the hand; sunglasses still go on the eyes when there is an `eyes` anchor).
   With no `head` anchor the kit always uses the hand.
 - `pose`: a regular expression that reads the pose from the SVG's `class` (default `pose-<name>`). A mascot without pose classes uses the defaults.
+- `room`: the room the costume needs above the mascot's box, as a share of the mascot's height, when measuring is wrong for this
+  mascot (a CSS transform on the `into` group, say). A number, or per season `{ "christmas": 0.25, "summer": 0 }` (a season left out is
+  measured). It goes in `poses` and `seasons` too, so it can differ per pose and per season.
 - Tune it with `node kit/tools/costumes.mjs --out costumes.png` and **look at the PNG**: every season, every pose, light and dark. Each hat
   must sit on the head, follow its tilt and never cover the eyes.
 
@@ -193,9 +254,10 @@ Kit.secrets.start({ mascot: '#heroMascot', line: () => App.line('secret') });
 ```
 Five quick taps on the mascot: a silly move (spin, jump or confetti) and a line from the `secret` pool of `data/lines.json`. The Konami
 code (↑ ↑ ↓ ↓ ← → ← → B A) or a long press (0.7 s) on the footer's version: the party, the mascot (as it is dressed today) rains down.
-The kit only listens: the app's own reaction to every tap still happens. Nothing fires while busy (`Kit.update.isBusy`), nothing takes a
-tap (`pointer-events: none`), everything is removed afterwards. With reduced motion nothing moves: the mascot glows and the line is said;
-the party is a still row of mascots. `Kit.secrets.party()` starts it by code.
+The kit only listens (in the capture phase, reading the tap's path, so a tap counts even when the app redraws the mascot inside its own
+click handler): the app's own reaction to every tap still happens. Nothing fires while busy (`Kit.update.isBusy`), nothing takes a
+tap (`pointer-events: none`), everything is removed afterwards. With reduced motion nothing moves: the mascot glows (over the mascot's own `filter`, which stays under
+the glow) and the line is said; the party is a still row of mascots. `Kit.secrets.party()` starts it by code.
 
 ## app.json
 
@@ -253,6 +315,33 @@ The same, plus:
 kit through the tokens and classes), `sw.js` (the kit only asks for its files in `SHELL`), `index.html`, the app's own strings, its tests,
 its storage prefix, and the voice (`speech/`). Under the app's prefix the kit writes only its own keys (`newsSeen`, `lastVersion`,
 `backupAt`, and `lang` through i18n), except in a restore the player has confirmed.
+
+## Upgrading from 1.0 or 1.1 to 1.2
+
+Kit 1.2 is backwards compatible: an app that only syncs the new kit keeps working, except where the old behaviour was the bug.
+Two things an app **may see** right after the sync, before touching its own code:
+- The intro class on `<html>` is now `kit-intro`, not `intro`. kit.css hides the app by itself, so the hub still never flashes, but an
+  app **test** that reads `classList.contains('intro')` must read `kit-intro` (or `Kit.intro.on`), and any app CSS written against
+  `.intro …` for the intro (beyond the hide rule) must say `.kit-intro …`. To keep the old class exactly, put `data-class="intro"` on the tag
+  (then keep your own hide rule, and `.intro` keeps clashing).
+- What's new entries lose the app's `.card` look (they are `kit-news-item` now, drawn by kit.css). Want it back: `itemClass: 'card'`.
+
+**Steps:** in the skeleton, `node scripts/sync.mjs ../<app>`; then in the app go through the list below, deleting each workaround the
+app has (`grep` for the pattern given), bump the app version (sw.js changes), `npm test`, the audit, and a look at 320×568 and 390×844,
+light and dark. A workaround that is not in the app needs nothing.
+
+| # | Module | What 1.2 fixes | The workaround you can delete | What to write instead |
+|---|---|---|---|---|
+| 1 | secrets.js | Five quick taps were missed when the app redrew the mascot inside its own click handler. | Anything that keeps the tapped node alive for the kit: a redraw delayed with `setTimeout` / `requestAnimationFrame` only so the taps count, a tap counter of the app's own that calls `Kit.secrets.react(el)`, a `data-kit-mascot` wrapper added only to survive the redraw. | Nothing: `Kit.secrets.start({ mascot, line })` and redraw the mascot whenever you like. |
+| 2 | core.js | `Kit.base` threw on `about:blank` and `data:` pages. | A `try { … } catch` around loading `kit/core.js` in an icon script, a fake `document.currentScript`, or a stub `window.Kit = { base: '' }` set before it. | Nothing: load it as it is. Use `Kit.url(path)` where you built `new URL(path, Kit.base)` yourself. |
+| 3 | footer.js | It did not redraw on a language change; `before` was fixed HTML; no extra links; no version-only line. | `L.onChange(() => footer.render())` (grep `footer.render`; keep the calls made for other reasons, such as the news dot after the news load); re-mounting the footer to change `before`; links appended to `.kit-ver` by hand (grep `kit-ver`, `insertAdjacentHTML`); a hand-written version line for game pages. | `before: () => html`; `links: [{ label: { es, ca, en }, href }]` or `{ key, onClick }`; `Kit.footer.mount(el, { versionOnly: true })`. An app whose own language switch does not set `<html lang>` must set it (or keep its `render()` call). |
+| 4 | intro.js | The class `intro` clashed with apps' own `.intro`; a held tap fell through to the page beneath; the session was marked as played even when the intro never played; no in-place intro. | `data-class="…"` set only to dodge the clash; the CSS hide rule `.intro body > :not(.intro-layer) { visibility: hidden; }` (kit.css has it now); a `click` blocker or `pointer-events` delay after skipping; a `sessionStorage.removeItem('<id>.intro')` on deep links; a hand-made in-place intro. | Nothing on the tag but `data-id` (and `data-inplace` for an in-place intro). Rename intro CSS/tests from `.intro` (on `<html>`) to `.kit-intro`; the layer's own class (`intro-layer`) is unchanged. In place: `Kit.intro.play({ html, into: '#hero', layerClass: 'hero-intro' })`. |
+| 5 | kit.css | `.kit-glow` lost to the app's own mascot `filter`; kit text fell back to `--ink`, which some apps do not define. | A stronger `.kit-glow` rule of the app's (`.mascot.kit-glow { filter: … !important }`); `--ink` (or `--kit-ink`) defined only for the kit; per-element colour fixes for `.kit-sheet`, `.kit-toast`, `.kit-bk-msg`, `.kit-bk-hint`. | Nothing. Set `--kit-ink` / `--kit-card` / `--kit-muted` / `--kit-edge` only to give the kit colours other than your own tokens. With no tokens at all the kit uses `Canvas` / `CanvasText` / `currentColor`. |
+| 6 | season.js | A hat rose above the mascot's box and hid what was above it. | A fixed `margin-top` / `padding-top` on the mascot holder or the hero for the hat, a `[data-season] .hero { … }` rule, or a smaller `head.w` / lower `head.y` than the head really has, set only to keep the hat inside. | `.your-holder { padding-top: var(--kit-hat-room-px, 0px); }` (or `calc(var(--kit-hat-room, 0) * <mascot height>)`), then put the anchors back where the head really is (check the contact sheet). If the measured room is wrong for one pose or season: `"room"` in `app.json` `costume` (a share of the height; per season `{ "christmas": 0.25 }`, also inside `poses` / `seasons`). |
+| 7 | news.js | Entries were `li.card`, caught by the app's `.card` rules and scripts. | Rules that undo `.card` inside What's new (`.news li.card { … }`, `.kit-news .card { … }`), `:not(.kit-news *)` guards in scripts that select `.card`, a post-render `classList.remove('card')`. | Nothing; style `.kit-news-item` (or `.news li`) if you want another look, or `Kit.news.create({ …, itemClass: 'card' })` to keep your card look on purpose. A line under the title: `news.page(view, { subtitle })` / `news.sheet({ subtitle })`. |
+| 8 | backup.js | No way to save data outside localStorage; fixed icons; a technical count line. | A wrapper that adds IndexedDB data to the file after `exportFile()` or reads it before `importFile()`; a `setTimeout` before the reload; CSS or DOM code that strips the 💾 / 📂 icons; a `Kit.strings({ bkCounts })` override written only to make the line plainer. | `Kit.backup.start({ collect, beforeRestore, restore, icons: { export: '', import: '' }, counts })` (above). Delete the `bkCounts` override if it was only for plain words: the default is plain now. |
+| 9 | speech.js / kit.css | `.kit-sp-pick` had no styles and ran off the sheet at 150 % text. | App CSS for `.kit-sp-pick` that only made it fit (`max-width`, `min-width: 0`, `width: 100%`, `flex`). | Nothing; restyle it through the tokens if you want another look. |
+| 10 | scripts/audit.mjs | It counted `scripts/test-phone.mjs` as a pure test; it failed a deliberate title without the mascot; it missed `max-height` outside the main stylesheet. | A renamed browser test (`test-phone.mjs` → `test-browser-phone.mjs`) or a dummy pure test file kept only for the audit; a `max-height` media query copied into `style.css` only for the audit; a ` · Mascot` added to a title against the app's will. | Name tests as you like (a script that drives Chrome is a browser test). Set `app.json` `"title"` to the exact title (`node kit/tools/app-json.mjs --write` writes it). Keep the `max-height` rules where they belong (any `.css` in the app counts, `kit/`, `docs/` and `node_modules/` excepted). |
 
 ### Things the trials taught
 - An app's own backup file in the older shape (`{ app, version, at, data }`) imports as it is: no migration.

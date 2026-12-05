@@ -3,7 +3,9 @@
  * Plain script, no build, no dependencies. Everything hangs on one global, `Kit`.
  *
  *   Kit.VERSION                  the kit's version (kit/VERSION says the same; kit/tools/check.mjs checks)
- *   Kit.base                     the app's root URL, worked out from this file's own address, so it is right at any folder depth
+ *   Kit.base                     the app's root URL, worked out from this file's own address, so it is right at any folder depth.
+ *                                Never throws: '' on about:blank or a data: page
+ *   Kit.url(path)                a path of the app's as a full URL from Kit.base (the path itself when there is no base). Never throws
  *   Kit.config({ id, name, version, prefix, lang, say, toast })   the app's specifics, read by every module as defaults
  *   Kit.ctx                      what Kit.config set (plus app.json once Kit.app() has loaded it)
  *   Kit.app()                    a Promise of the app's app.json (fetched once; {} when it cannot load)
@@ -17,11 +19,23 @@
 (function (root) {
   'use strict';
   const Kit = (root.Kit = root.Kit || {});
-  Kit.VERSION = '1.1.0';
+  Kit.VERSION = '1.2.0';
 
   // ---------- where the app lives: this file is <base>kit/core.js ----------
+  // Never throws: on about:blank or a data: page (an icon script that loads the kit inline) there is no folder to work
+  // from, and Kit.base is the page's base when it has one, else '' (Kit.url then gives paths back as they are).
   const me = typeof document !== 'undefined' && document.currentScript;
-  Kit.base = me && me.src ? new URL('../', me.src).href : (typeof location !== 'undefined' ? new URL('./', location.href).href : '');
+  Kit.base = (() => {
+    const tries = [
+      () => me && me.src && new URL('../', me.src).href,
+      () => typeof location !== 'undefined' && new URL('./', location.href).href,
+      () => typeof document !== 'undefined' && new URL('./', document.baseURI).href,
+    ];
+    for (const f of tries) { try { const v = f(); if (v) return v; } catch (e) { /* not a folder: try the next */ } }
+    return '';
+  })();
+  // A path of the app's (app.json, data/lines.json) as a full URL. Never throws: with no usable base it returns the path.
+  Kit.url = (path) => { try { return new URL(path, Kit.base).href; } catch (e) { return path; } };
 
   // ---------- the app's specifics ----------
   const ctx = (Kit.ctx = Kit.ctx || {});
@@ -38,7 +52,8 @@
   let appJson = null;
   Kit.app = () => {
     if (!appJson) {
-      appJson = (typeof fetch === 'function' ? fetch(new URL('app.json', Kit.base), { cache: 'no-cache' }) : Promise.reject(new Error('no fetch')))
+      appJson = Promise.resolve()
+        .then(() => (typeof fetch === 'function' ? fetch(Kit.url('app.json'), { cache: 'no-cache' }) : { ok: false }))
         .then((r) => (r.ok ? r.json() : {}))
         .catch(() => ({}))
         .then((j) => {

@@ -2,6 +2,26 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.4.0] - 2026-12-05
+### Changed
+- **Kit 1.2.0** (`docs/KIT.md`, "Upgrading from 1.0 or 1.1 to 1.2"): the fixes and options the apps asked for when they moved onto the kit.
+  - The intro marks `<html>` with `kit-intro` (kit.css hides the app by itself), a held tap that skips it no longer taps the page
+    beneath, a first open on a deep link no longer uses up the session's intro, and it can play inside an element (`into`).
+  - Five quick taps count even when the app redraws the mascot in its own click handler; the calm glow wins over the mascot's own filter.
+  - `Kit.base` never throws (about:blank, data: pages), and `Kit.url(path)` is new.
+  - The footer redraws itself on a language change, and takes `before` as a function, extra `links` and `versionOnly`.
+  - What's new entries are `kit-news-item` (no longer the app's `.card`), with an optional `subtitle`.
+  - Costumes report the room a hat needs above the mascot (`Kit.season.room()`, `--kit-hat-room`, `--kit-hat-room-px`, `costume.room`).
+  - Backup takes `collect` / `beforeRestore` / `restore` for data outside localStorage, `icons` and `counts`; the count line is in plain words.
+  - Every kit colour falls back to a value that works without the app's tokens, light or dark; the voice picker wraps at large text sizes.
+  - The audit counts a test that drives Chrome as a browser test whatever its name, accepts a title without the mascot when `app.json`
+    `title` says so, and finds `max-height` rules in every stylesheet.
+- Pip's holder reserves the room his seasonal hat needs, so the Santa hat never covers the top bar.
+- Service worker cache `rvlabs-skeleton-0.4.0`.
+
+### Fixed
+- The backup browser test read the message before the file was read (it waits for it now).
+
 ## [0.3.0] - 2026-12-05
 ### Added
 - **A recorded voice** (`kit/speech.js`, kit version 1.1.0, `docs/SPEECH.md`): Pip's Spanish lines are recordings made with Piper, an

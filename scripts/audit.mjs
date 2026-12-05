@@ -30,6 +30,17 @@ const jsFiles = [...ls('.', /\.js$/), ...ls('shared', /\.js$/)].filter((f) => f 
 const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
 const code = jsFiles.map(read).join('\n') + inline;
 const css = [...ls('.', /\.css$/), ...ls('shared', /\.css$/)].map(read).join('\n') + [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n');
+// Every stylesheet of the app, wherever it lives (games/quiz/quiz.css too), but not the kit's, dependencies or docs.
+const SKIP_DIRS = new Set(['node_modules', 'kit', 'docs', 'raw', 'speech', 'icons']);
+const cssFiles = (function walk(d) {
+  return readdirSync(join(dir, d), { withFileTypes: true }).flatMap((e) => {
+    if (e.name.startsWith('.')) return [];
+    const p = d === '.' ? e.name : `${d}/${e.name}`;
+    if (e.isDirectory()) return SKIP_DIRS.has(e.name) && d === '.' ? [] : walk(p);
+    return /\.css$/.test(e.name) ? [p] : [];
+  });
+})('.');
+const allCss = cssFiles.map(read).join('\n') + [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n');
 const sw = read('sw.js');
 const readme = read('README.md'), changelog = read('CHANGELOG.md');
 const scripts = ls('scripts', /\.m?js$/);
@@ -118,8 +129,10 @@ check('validate-script', 'safe', 'scripts/validate.mjs checks data and the versi
   const miss = [['three languages', /'es', 'ca', 'en'|\['es', 'ca', 'en'\]|LANGS/], ['the version', /CHANGELOG/], ['the cache name', /CACHE/], ['spoken lines', /12|words/]].filter(([, re]) => !re.test(v)).map(([n]) => n);
   return miss.length ? FAIL(`does not check ${miss.join(', ')}`) : PASS('languages, version, cache, spoken lines');
 });
+// A browser test is one that drives a browser (playwright, Chrome), whatever its name (test-browser.mjs, test-phone.mjs).
+const drivesBrowser = (f) => /browser/.test(f) || /^\s*import\b[^\n]*['"](playwright(-core)?|puppeteer)['"]|\bimport\(\s*['"](playwright|puppeteer)|require\(\s*['"](playwright|puppeteer)|chromium\.launch\(/m.test(read(f));
 check('pure-tests', 'safe', 'tests for the pure logic', () => {
-  const t = scripts.filter((f) => /test/.test(f) && !/browser/.test(f));
+  const t = scripts.filter((f) => /test/.test(f) && !drivesBrowser(f));
   return t.length ? PASS(t.join(', ')) : FAIL('no scripts/test*.mjs');
 });
 check('browser-test', 'safe', 'a real-browser test that covers the intro', () => {
@@ -153,7 +166,15 @@ check('mascot-file', 'safe', 'the mascot in mascot.js (UMD: svg(pose), head(pose
 // Browser-facing tags (safe)
 check('html-lang', 'safe', '<html lang> set', () => (/<html lang="(es|ca|en)"/.test(html) ? PASS(html.match(/<html lang="(\w+)"/)[1]) : FAIL('no lang on <html>')));
 check('viewport', 'safe', 'viewport with viewport-fit=cover', () => (/name="viewport"[^>]*viewport-fit=cover/.test(html) ? PASS('present') : FAIL('no viewport-fit=cover: safe areas stay 0')));
-check('title', 'safe', '<title> is "Name · Mascot"', () => { const t = meta(/<title>([^<]+)<\/title>/); return t && / · /.test(t) ? PASS(t) : FAIL(`"${t}": add " · Mascot" (only right if the mascot has a name of its own)`); });
+check('title', 'safe', '<title> is "Name · Mascot"', () => {
+  const t = meta(/<title>([^<]+)<\/title>/);
+  if (t && / · /.test(t)) return PASS(t);
+  // A title without the mascot on purpose (the mascot has the app's name): app.json says so with an explicit "title".
+  const own = appJson.json?.title;
+  const plain = (x) => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  if (t && own && plain(t) === own) return PASS(`${t} (app.json title, on purpose)`);
+  return FAIL(`"${t}": add " · Mascot", or set app.json "title" to it when the mascot has the app's name`);
+});
 check('description', 'safe', 'meta description', () => { const d = meta(/<meta name="description" content="([^"]+)"/); return d ? PASS(d.length > 60 ? `${d.slice(0, 60)}…` : d) : FAIL('missing'); });
 check('favicon', 'safe', 'SVG favicon icons/icon.svg with a PNG fallback', () => {
   const svg = /<link rel="icon" href="icons\/icon\.svg" type="image\/svg\+xml">/.test(html) && has('icons/icon.svg');
@@ -274,8 +295,11 @@ check('fluid-sizing', 'behaviour', 'fluid sizes (clamp, dvh)', () => {
   return c && v ? PASS('clamp and dvh/svh') : FAIL(`${c ? '' : 'no clamp() '}${v ? '' : 'no dvh/svh'}`.trim());
 });
 check('short-screens', 'behaviour', 'a compact layout for short screens', () => {
-  const m = css.match(/@media[^{]*max-height:\s*(\d+)px/);
-  return m ? (+m[1] >= 700 ? PASS(`max-height: ${m[1]}px`) : FAIL(`max-height: ${m[1]}px misses an iPhone SE as an installed app (use 700px)`)) : FAIL('no max-height media query');
+  const found = cssFiles.flatMap((f) => [...read(f).matchAll(/@media[^{]*max-height:\s*(\d+)px/g)].map((m) => [f, +m[1]]));
+  for (const m of allCss.matchAll(/@media[^{]*max-height:\s*(\d+)px/g)) if (!found.some(([, v]) => v === +m[1])) found.push(['<style>', +m[1]]);
+  if (!found.length) return FAIL('no max-height media query in any stylesheet');
+  const [f, v] = found.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return v >= 700 ? PASS(`max-height: ${v}px (${f})`) : FAIL(`max-height: ${v}px (${f}) misses an iPhone SE as an installed app (use 700px)`);
 });
 check('toast', 'behaviour', 'a toast for short messages', () => (/toast/.test(code + css) ? PASS('present') : FAIL('missing')));
 check('bottom-nav', 'behaviour', 'bottom nav for the main screens', () => (/class="nav"|id="nav"|\.nav\b|bottom-nav|tabbar/.test(html + css) ? PASS('present') : NA('no bottom nav (needed only with two or more main screens)')));

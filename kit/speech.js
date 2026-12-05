@@ -107,8 +107,8 @@
   const o = { dir: 'speech/', rate: 1, pitch: 1, volume: 1, recorded: true, preload: true, more: true };
   const doc = typeof document !== 'undefined' ? document : null;
   const me = doc && doc.currentScript;
-  const selfBase = me && me.src ? new URL('../', me.src).href : '';
-  const base = () => Kit.base || selfBase || new URL('./', root.location.href).href;
+  const selfBase = (() => { try { return me && me.src ? new URL('../', me.src).href : ''; } catch (e) { return ''; } })();
+  const base = () => Kit.base || selfBase || (root.location && root.location.href) || '';
   const lang = () => (Kit.lang ? Kit.lang() : (doc && doc.documentElement.lang) || 'es');
   const appId = () => o.id || (Kit.ctx && Kit.ctx.id) || 'app';
   const prefix = () => o.prefix || (Kit.ctx && Kit.ctx.prefix) || appId();
@@ -136,7 +136,7 @@
   const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg' };
   let manifest = null, manifestP = null, cacheP = null;
   const urls = new Map(); // clip file → blob URL, for this page's life
-  const href = (file) => new URL(o.dir + file, base()).href;
+  const href = (file) => { try { return new URL(o.dir + file, base()).href; } catch (e) { return o.dir + file; } }; // never throws (about:blank, data:)
   function load() {
     if (!manifestP) {
       manifestP = (typeof root.fetch === 'function' ? root.fetch(href('manifest.json'), { cache: 'no-cache' }) : Promise.reject(new Error('no fetch')))

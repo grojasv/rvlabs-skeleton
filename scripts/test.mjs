@@ -2,8 +2,11 @@
 // Pure files are UMD (like mix.js and mascot.js), so Node can require them as they are.
 // Every rule change in a pure file gets a test here.
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, cpSync, rmSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
@@ -127,6 +130,16 @@ test('season: place() puts each accessory on its anchor, per pose and per season
   assert.equal(Season.place('nope', c, 'idle').parts.length, 0);
   assert.match(Season.place('christmas', c, 'idle').parts[0].svg, /stroke-width="7"/, 'the outline matches the mascot: 3.5 units at half scale');
 });
+test('season: the room a costume needs can be set in app.json, per season and per pose', () => {
+  const c = { head: { x: 100, y: 30, w: 50 }, hand: { x: 170, y: 180, w: 40 }, room: { christmas: 0.2 },
+    poses: { cheer: { room: { christmas: 0.3 } } }, seasons: { halloween: { room: 0.25 } } };
+  assert.equal(Season.place('christmas', c, 'idle').room, 0.2, 'per season');
+  assert.equal(Season.place('christmas', c, 'cheer').room, 0.3, 'per pose and season');
+  assert.equal(Season.place('halloween', c, 'idle').room, 0.25, 'in seasons');
+  assert.equal(Season.place('birthday', c, 'idle').room, null, 'a season left out is measured on the page');
+  assert.equal(Season.place('birthday', { ...c, room: 0.1 }, 'idle').room, 0.1, 'a plain number for every season');
+  assert.equal(Season.place('nope', c, 'idle').room, null);
+});
 // A localStorage stand-in for the backup tests.
 function fakeStorage(init = {}) {
   const m = new Map(Object.entries(init));
@@ -155,6 +168,58 @@ test('backup: restore replaces exactly the app\'s keys, round trip is exact, oth
   const p = Backup.restore(st, file, { prefix: 'app' });
   assert.deepEqual(p.remove, ['app.extra']);
   assert.deepEqual(st.dump(), { 'app.found': '["sea"]', 'app.old': '1', 'app.backupAt': '"x"', 'other.keep': 'yes', 'app.lang': 'es' });
+});
+test('backup: a file with extra (data from outside localStorage) passes the check, and extra never reaches localStorage', () => {
+  const file = { rvlabs: 'backup', app: 'app', data: { found: ['sea'] }, extra: { db: [{ id: 1 }] } };
+  assert.deepEqual(Backup.check(file, { id: 'app' }), { ok: true, app: 'app', count: 1 });
+  const st = fakeStorage({});
+  Backup.restore(st, file, { prefix: 'app' });
+  assert.deepEqual(st.dump(), { 'app.found': '["sea"]' });
+});
+test('core: Kit.base never throws, on about:blank or a data: page; Kit.url keeps a path as it is then', () => {
+  const src = readFileSync(join(root, 'kit/core.js'), 'utf8');
+  for (const href of ['about:blank', 'data:text/html,<p>icons</p>']) {
+    const box = { URL, location: { href }, document: { currentScript: null, baseURI: href, documentElement: { lang: 'es' } } };
+    box.self = box;
+    vm.runInNewContext(src, box);
+    assert.equal(box.Kit.base, '', href);
+    assert.equal(box.Kit.url('app.json'), 'app.json');
+  }
+  const box = { URL, location: { href: 'https://x.github.io/app/games/quiz/' }, document: { currentScript: { src: 'https://x.github.io/app/kit/core.js' } } };
+  box.self = box;
+  vm.runInNewContext(src, box);
+  assert.equal(box.Kit.base, 'https://x.github.io/app/', 'from core.js\'s own address, at any depth');
+  assert.equal(box.Kit.url('data/lines.json'), 'https://x.github.io/app/data/lines.json');
+});
+test('news: entries are kit-news-item (not .card unless asked), with an optional subtitle', () => {
+  const box = { Kit: { esc: (x) => String(x), t: (o) => (typeof o === 'string' ? o : o.en), locale: () => 'en-GB', store: () => ({ get: () => 1, set() {} }) } };
+  box.self = box;
+  vm.runInNewContext(readFileSync(join(root, 'kit/news.js'), 'utf8'), box);
+  const items = [{ id: 1, version: '1.0.0', date: '2026-12-05', emoji: '✨', text: { en: 'Hi' } }];
+  assert.match(box.Kit.news.create({ items }).list(), /<li class="kit-news-item">/);
+  assert.match(box.Kit.news.create({ items, itemClass: 'card' }).list(), /<li class="kit-news-item card">/);
+});
+test('audit: a phone test is a browser test; a title without the mascot passes when app.json says so; max-height in any stylesheet counts', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-audit-'));
+  try {
+    for (const f of ['index.html', 'app.js', 'app.json', 'style.css', 'sw.js', 'CHANGELOG.md', 'README.md']) cpSync(join(root, f), join(tmp, f));
+    mkdirSync(join(tmp, 'scripts'));
+    writeFileSync(join(tmp, 'scripts/test-phone.mjs'), "import { chromium } from 'playwright-core';\n");
+    const app = JSON.parse(readFileSync(join(tmp, 'app.json'), 'utf8'));
+    app.title = 'Skeleton';
+    writeFileSync(join(tmp, 'app.json'), JSON.stringify(app));
+    writeFileSync(join(tmp, 'index.html'), readFileSync(join(tmp, 'index.html'), 'utf8').replace(/<title>[^<]*<\/title>/, '<title>Skeleton</title>'));
+    writeFileSync(join(tmp, 'style.css'), readFileSync(join(tmp, 'style.css'), 'utf8').replace(/max-height: 700px/g, 'max-height: 600px'));
+    mkdirSync(join(tmp, 'games/quiz'), { recursive: true });
+    writeFileSync(join(tmp, 'games/quiz/quiz.css'), '@media (max-height: 700px) { .q { margin: 0; } }');
+    let out;
+    try { out = execFileSync(process.execPath, [join(root, 'scripts/audit.mjs'), tmp, '--json'], { encoding: 'utf8' }); } catch (e) { out = e.stdout; }
+    const byId = Object.fromEntries(JSON.parse(out).checks.map((c) => [c.id, c]));
+    assert.equal(byId['pure-tests'].status, 'FAIL', 'test-phone.mjs drives Chrome: it is no pure test');
+    assert.equal(byId.title.status, 'PASS', byId.title.reason);
+    assert.equal(byId['short-screens'].status, 'PASS', byId['short-screens'].reason);
+    assert.match(byId['short-screens'].reason, /games\/quiz\/quiz\.css/);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
 test('news: a first visit counts everything as seen, a returning player gets the newest; the changelog Markdown', () => {
   const items = [{ id: 3 }, { id: 2 }, { id: 1 }];

@@ -8,6 +8,11 @@
  *       redraws its mascot with innerHTML needs nothing more.
  *   Kit.season.current        today's season name, or null
  *   Kit.season.dress(svgEl)   dress one SVG element by hand (returns true when it put something on)
+ *   Kit.season.room(svg)      the room the costume on that mascot needs above its box, as a share of the mascot's height
+ *                             (0 when bare). An SVG element or a selector (default: the first target on the page).
+ *   Every dressed mascot's holder (the SVG's parent element) gets two CSS variables, kept up to date on a resize:
+ *     --kit-hat-room       that share (0.18)            --kit-hat-room-px   the same in pixels at the mascot's current size
+ *   so the app can reserve the room where a hat would hide something: .hero .mascot { padding-top: var(--kit-hat-room-px, 0px) }
  *   ?season=<name> in the URL forces one (testing, screenshots); ?season=none forces none.
  *
  * The seasons, by the phone's date (the first that matches wins):
@@ -32,11 +37,14 @@
  *     "ink": "#14124a", "stroke": 3.5,             the outline colour and width, to match the mascot's own
  *     "poses": { "cheer": { "head": { "y": 24, "tilt": -8 } } },   per pose, anything above (merged over the defaults)
  *     "seasons": { "summer": { "mode": "beside" } },              per season, the same
+ *     "room": 0.2,                                 the room above the box, as a share of the mascot's height, instead of measuring it.
+ *                                                  A number, or per season: { "christmas": 0.25, "summer": 0 } (a season left out is
+ *                                                  measured). In poses and seasons too, so it can differ per pose and per season.
  *     "pose": "pose-(\\w+)",                       how to read the pose from the SVG's class (default pose-<name>)
  *     "targets": ".mascot svg, .intro-mascot svg"
  *   }
  * Pure part, for tests and for kit/tools/costumes.mjs: Kit.season.pick(date, { birthday, skip }), Kit.season.art(season, kind, ink),
- * Kit.season.place(season, costume, pose) → { parts: [{ into, svg }], hide: [selectors] }, Kit.season.NAMES.
+ * Kit.season.place(season, costume, pose) → { parts: [{ into, svg }], hide: [selectors], room: number | null }, Kit.season.NAMES.
  */
 (function (root) {
   'use strict';
@@ -149,15 +157,20 @@
     return out;
   };
   const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+  // The room a costume says it needs: a number, or { season: number }. null: measure it.
+  const roomOf = (r, season) => (typeof r === 'number' && isFinite(r) ? r : r && typeof r === 'object' && typeof r[season] === 'number' ? r[season] : null);
   function place(season, costume, pose) {
     const parts = [], hide = [];
+    let room = null;
     const wear = WEAR[season];
-    if (!wear) return { parts, hide };
+    if (!wear) return { parts, hide, room };
     for (const base of [].concat(costume || [])) {
       if (!base) continue;
       let c = merge(base, base.poses && base.poses[pose]);
       c = merge(c, base.seasons && base.seasons[season]);
       if (c.off) continue;
+      const r = roomOf(c.room, season);
+      if (r != null) room = Math.max(room ?? 0, r);
       const mode = c.mode || 'on', ink = c.ink || '#1f1a2e', stroke = num(c.stroke, 3.5);
       const put = (a, what) => {
         if (!a || !what) return;
@@ -175,7 +188,7 @@
         if (mode === 'replace' && c.hide) hide.push(c.hide);
       }
     }
-    return { parts, hide };
+    return { parts, hide, room };
   }
 
   // ---------- the page ----------
@@ -188,7 +201,7 @@
     if (!current || !cfg || !svg || svg.dataset.kitCostume === current) return false;
     const costume = cfg.costume;
     const c0 = [].concat(costume)[0] || {};
-    const { parts, hide } = place(current, costume, poseOf(svg, c0.pose));
+    const { parts, hide, room: said } = place(current, costume, poseOf(svg, c0.pose));
     if (!parts.length) return false;
     svg.dataset.kitCostume = current;
     for (const p of parts) {
@@ -196,9 +209,52 @@
       into.insertAdjacentHTML('beforeend', p.svg);
     }
     for (const sel of hide) svg.querySelectorAll(sel).forEach((el) => el.setAttribute('visibility', 'hidden'));
+    if (said != null) svg.dataset.kitRoom = String(said); else delete svg.dataset.kitRoom;
+    reserve(svg);
     return true;
   }
+
+  // ---------- the room a hat needs above the mascot's box ----------
+  // Measured on the page: how far the costume rises above the top of the SVG's viewBox, as a share of its height. It follows the
+  // transform attributes from the accessory up to the <svg> and ignores CSS animations (a bob, a wiggle), so it is the same every time.
+  function measure(svg) {
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    if (!vb || !vb.height) { // no viewBox: the box on the screen, as it is now
+      const box = svg.getBoundingClientRect();
+      if (!box.height) return 0;
+      let top = box.top;
+      svg.querySelectorAll('.kit-costume').forEach((g) => { const r = g.getBoundingClientRect(); if (r.height) top = Math.min(top, r.top); });
+      return Math.max(0, (box.top - top) / box.height);
+    }
+    let top = vb.y;
+    svg.querySelectorAll('.kit-costume').forEach((g) => {
+      let b;
+      try { b = g.getBBox(); } catch (e) { return; }
+      if (!b.width && !b.height) return;
+      let m = new DOMMatrix();
+      for (let el = g; el && el !== svg; el = el.parentNode) {
+        const t = el.transform && el.transform.baseVal && el.transform.baseVal.consolidate();
+        if (t) m = DOMMatrix.fromMatrix(t.matrix).multiply(m);
+      }
+      for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]) top = Math.min(top, m.transformPoint(new DOMPoint(x, y)).y);
+    });
+    return Math.max(0, (vb.y - top) / vb.height);
+  }
+  function room(target) {
+    const svg = typeof target === 'string' || target == null ? document.querySelector(target || (cfg && cfg.targets) || 'svg[data-kit-costume]') : target;
+    if (!svg || !svg.dataset || !svg.dataset.kitCostume) return 0;
+    if (svg.dataset.kitRoom != null && svg.dataset.kitRoom !== '') return +svg.dataset.kitRoom || 0;
+    return +measure(svg).toFixed(3);
+  }
+  function reserve(svg) {
+    const holder = svg.parentElement;
+    if (!holder || !holder.style) return;
+    const share = room(svg), h = svg.getBoundingClientRect().height;
+    holder.style.setProperty('--kit-hat-room', String(share));
+    holder.style.setProperty('--kit-hat-room-px', `${Math.round(share * h)}px`);
+  }
   const scan = () => { if (current && cfg) document.querySelectorAll(cfg.targets).forEach(dress); };
+  const remeasure = () => { if (current && cfg) document.querySelectorAll(cfg.targets).forEach((svg) => { if (svg.dataset.kitCostume) reserve(svg); }); };
 
   function start(o = {}) {
     return (Kit.app ? Kit.app() : Promise.resolve({})).then((j) => {
@@ -217,11 +273,15 @@
         let queued = false;
         observer = new MutationObserver(() => { if (!queued) { queued = true; Promise.resolve().then(() => { queued = false; scan(); }); } });
         observer.observe(document.body, { childList: true, subtree: true });
+        let frame = 0;
+        addEventListener('resize', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(remeasure); });
+        // Fonts and the first layout can change the mascot's size after it was dressed.
+        if (document.readyState !== 'complete') addEventListener('load', remeasure, { once: true });
       }
       return current;
     });
   }
 
-  Kit.season = { start, dress, pick, art, place, NAMES, WEAR, get current() { return current; } };
+  Kit.season = { start, dress, room, pick, art, place, NAMES, WEAR, get current() { return current; } };
   if (typeof module === 'object' && module.exports) module.exports = Kit.season;
 })(typeof self !== 'undefined' ? self : this);

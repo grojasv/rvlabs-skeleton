@@ -8,7 +8,7 @@
 //   App.need('file', fallback)                a data/file.json to load before the first render
 //   Object.assign(App.T, { key: { es, ca, en } })  strings
 window.App = (() => {
-  const VERSION = '0.3.0'; // keep in sync with CHANGELOG.md and CACHE in sw.js (scripts/validate.mjs checks)
+  const VERSION = '0.4.0'; // keep in sync with CHANGELOG.md and CACHE in sw.js (scripts/validate.mjs checks)
   // The names below come from app.json (node kit/tools/app-json.mjs checks that they agree, and --write sets them).
   const ID = 'rvlabs-skeleton'; // the repo name: intro key, cache name, URL
   const STORE = 'rvlabs-skeleton'; // the storage prefix: the repo name too, unless an older app keeps its own
@@ -141,7 +141,7 @@ window.App = (() => {
   const langs = document.querySelector('.langs');
   L.switcher(langs);
   langs.addEventListener('click', (e) => { if (e.target.closest('[data-lang]')) window.Sound?.play('tap'); });
-  L.onChange(() => { footer.render(); renderMute(); route(); });
+  L.onChange(() => { renderMute(); route(); }); // the footer redraws itself on a language change
   window.addEventListener('hashchange', route);
 
   // ---------- updates: the kit checks on return and reloads once, never while busy (App.busy) ----------
@@ -155,6 +155,7 @@ window.App = (() => {
     Promise.all(names.map((n) => get(n, wanted[n]))).then((all) => {
       names.forEach((n, i) => { data[n] = all[i]; });
       news = Kit.news.create({ items: data.news, store }); // a first visit counts everything as seen
+      footer.render(); // the dot for unseen news
       loaded = true;
       L.set(L.lang);
       if (Kit.update.justUpdated({ version: VERSION, store })) setTimeout(() => say('updated', { v: VERSION }, { quiet: true, pose: 'cheer' }), Kit.intro.on ? 2400 : 600);

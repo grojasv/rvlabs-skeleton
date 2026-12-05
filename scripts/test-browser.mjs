@@ -28,10 +28,12 @@ async function test(name, { width = 390, height = 844, dark = false, motion = 'n
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   // Muted, so the test makes no noise; the first-paint probe records what the first frame would show.
   await page.addInitScript(([id, s]) => {
-    if (!sessionStorage.getItem('test.init')) { sessionStorage.setItem('test.init', '1'); localStorage.setItem(`${id}.mute`, 'true'); for (const [k, v] of Object.entries(s || {})) localStorage.setItem(`${id}.${k}`, JSON.stringify(v)); }
+    try {
+      if (!sessionStorage.getItem('test.init')) { sessionStorage.setItem('test.init', '1'); localStorage.setItem(`${id}.mute`, 'true'); for (const [k, v] of Object.entries(s || {})) localStorage.setItem(`${id}.${k}`, JSON.stringify(v)); }
+    } catch { /* about:blank and data: pages have no storage */ }
     requestAnimationFrame(() => {
       const top = document.querySelector('.top');
-      window.__firstFrame = { intro: document.documentElement.classList.contains('intro'), hubShown: !!top && getComputedStyle(top).visibility !== 'hidden' };
+      window.__firstFrame = { intro: document.documentElement.classList.contains('kit-intro'), hubShown: !!top && getComputedStyle(top).visibility !== 'hidden' };
     });
   }, [STORE, setup]);
   try {
@@ -43,12 +45,12 @@ async function test(name, { width = 390, height = 844, dark = false, motion = 'n
 }
 
 // ---------- helpers ----------
-const playing = (page) => page.evaluate(() => document.documentElement.classList.contains('intro'));
+const playing = (page) => page.evaluate(() => document.documentElement.classList.contains('kit-intro'));
 const stored = (page, k) => page.evaluate(([id, key]) => JSON.parse(localStorage.getItem(`${id}.${key}`)), [STORE, k]);
 async function hub(page, url = URL_) { // open the app and wait until the intro (if any) is over
   await page.goto(url);
   await page.locator('.hero').waitFor({ state: 'attached' });
-  await page.waitForFunction(() => !document.documentElement.classList.contains('intro') && !document.getElementById('intro'), null, { timeout: 4000 });
+  await page.waitForFunction(() => !document.documentElement.classList.contains('kit-intro') && !document.getElementById('intro'), null, { timeout: 4000 });
 }
 // Nothing wider than the screen, nothing that leaves it sideways, and no text cut by its own box.
 async function fits(page, selectors, where) {
@@ -205,6 +207,7 @@ await test('shell: footer, What\'s new, mute, install help, mascot', {}, async (
   assert.equal(await page.locator('.foot .dot').count(), 1, 'the footer marks the news');
   await page.locator('.news-card').click();
   await page.locator('.news li').first().waitFor();
+  assert.ok(await page.locator('.news li.kit-news-item').count() > 0 && !(await page.locator('.news li.card').count()), 'What\'s new entries carry the kit\'s own class, not the app\'s .card');
   await page.goto(URL_);
   assert.equal(await page.locator('.news-card').count(), 0, 'seen news leave the hub');
   assert.equal(await page.locator('#muteBtn').getAttribute('aria-pressed'), 'true');
@@ -259,12 +262,12 @@ await test('backup: export a file, change things, import it back: exactly restor
   await page.locator('.kit-bk-msg').waitFor();
   assert.match(await page.locator('.kit-bk-msg').innerText(), /another app \(padel-score\)/);
   await input.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('not json') });
-  assert.match(await page.locator('.kit-bk-msg').innerText(), /not a RV Labs Skeleton copy/);
+  await page.waitForFunction(() => /not a RV Labs Skeleton copy/.test(document.querySelector('.kit-bk-msg').textContent), null, { timeout: 2000 }); // the file is read asynchronously
   await input.setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
   await page.locator('.kit-bk-confirm').waitFor();
   const facts = await page.locator('.kit-bk-facts').innerText();
   assert.match(facts, /Discovered: 2 of 10/, 'the app describes what the file holds');
-  assert.match(facts, /In the copy: \d+ saved items/);
+  assert.match(facts, /What is on this phone now is wiped and the copy takes its place/, 'the count line in plain words');
   await page.locator('.kit-bk-no').click(); // cancel changes nothing
   assert.equal(await stored(page, 'found').then((x) => x.join()), 'steam');
   await input.setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
@@ -299,14 +302,151 @@ await test('secrets: a long press on the version starts the party; never while b
   await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
   await page.locator('.kit-party').waitFor({ state: 'attached' });
 });
-await test('secrets: with reduced motion nothing moves, the line is still said, the party is a still row', { motion: 'reduce' }, async (page) => {
+for (const dark of [false, true]) await test('secrets: with reduced motion nothing moves, the mascot glows over its own filter, the party is a still row', { motion: 'reduce', dark }, async (page) => {
   await hub(page);
   for (let i = 0; i < 5; i++) await page.locator('#heroMascot').click();
   await page.locator('#heroMascot.kit-glow').waitFor({ state: 'attached' });
+  const filter = await page.locator('#heroMascot').evaluate((e) => getComputedStyle(e).filter);
+  assert.match(filter, /rgb\(255, 210, 63\)/, `the glow wins over the app's .mascot filter (${filter})`);
+  if (dark) assert.match(filter, /rgb\(200, 214, 255\)/, 'and the app\'s own halo stays under it');
   assert.equal(await page.locator('#heroMascot.kit-spin, #heroMascot.kit-jump, .kit-confetti').count(), 0);
   await page.evaluate(() => Kit.secrets.party());
   await page.locator('.kit-party-calm').waitFor();
   assert.equal(await page.locator('.kit-party-calm img').first().evaluate((e) => getComputedStyle(e).animationName), 'none');
+});
+
+// ---------- kit 1.2: the fixes the apps asked for ----------
+await test('intro: a held tap skips it and ends there: the button under the finger is not tapped', {}, async (page, ctx) => {
+  await page.goto(URL_);
+  await page.locator('#intro').waitFor();
+  await page.locator('.lab-card .btn').waitFor({ state: 'attached' });
+  const b = await page.locator('.lab-card .btn').boundingBox(); // laid out under the intro, hidden
+  const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  const cdp = await ctx.newCDPSession(page); // a real finger: touch down, hold, lift
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  await page.waitForTimeout(450);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(500);
+  assert.ok(!(await playing(page)), 'the tap skipped the intro');
+  assert.equal(await page.evaluate(() => location.hash), '', 'the lift did not open the Lab');
+  await page.locator('.lab-card .btn').click(); // and the next tap works as usual
+  await page.locator('.elements').waitFor();
+});
+await test('intro: a first open on a deep link does not use up the session: the hub still gets it', {}, async (page) => {
+  await page.goto(`${URL_}#/lab`);
+  await page.locator('.elements').waitFor();
+  assert.equal(await page.evaluate((id) => sessionStorage.getItem(`${id}.intro`), ID), null, 'not marked as played');
+  await page.goto(URL_);
+  await page.locator('#intro').waitFor();
+});
+await test('intro: plays in place inside an element, and the rest of the page shows and works', {}, async (page) => {
+  await page.route(`${URL_}inplace.html*`, (r) => r.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en"><head>
+    <script src="kit/intro.js" data-id="fixture" data-inplace></script><link rel="stylesheet" href="kit/kit.css"></head>
+    <body><header id="top">Top</header><div id="box" style="width:200px;height:120px;margin:20px"></div><button id="under" onclick="window.tapped=1">Tap</button>
+    <script src="kit/core.js"></script><script>window.r = Kit.intro.play({ html: '<p>Hi</p>', into: '#box', ms: 1200, layerClass: 'mine' });</script></body></html>` }));
+  await page.goto(`${URL_}inplace.html?intro`);
+  await page.locator('#box > #intro.kit-intro-layer.mine').waitFor({ state: 'attached' });
+  assert.equal(await page.locator('#top').evaluate((e) => getComputedStyle(e).visibility), 'visible', 'the page is not hidden');
+  const [layer, box] = await Promise.all([page.locator('#intro').boundingBox(), page.locator('#box').boundingBox()]);
+  assert.deepEqual([layer.x, layer.y, layer.width, layer.height], [box.x, box.y, box.width, box.height], 'the layer covers the box only');
+  await page.locator('#under').click();
+  assert.equal(await page.evaluate(() => window.tapped), 1, 'the page works while it plays');
+  await page.waitForFunction(() => !document.getElementById('intro'), null, { timeout: 2500 });
+});
+await test('core: Kit.base never throws, on about:blank or a data: page', {}, async (page) => {
+  const core = readFileSync(join(ROOT, 'kit/core.js'), 'utf8');
+  for (const where of ['about:blank', 'data:text/html,<p>icons</p>']) {
+    await page.goto(where);
+    await page.addScriptTag({ content: core });
+    const r = await page.evaluate(async () => ({ base: Kit.base, url: Kit.url('app.json'), app: await Kit.app() }));
+    assert.equal(typeof r.base, 'string', where);
+    assert.equal(r.url, 'app.json', `${where}: a path stays a path`);
+    assert.deepEqual(r.app, {}, `${where}: no app.json, no error`);
+  }
+});
+await test('secrets: five taps count even when the app redraws the mascot inside its own click handler', {}, async (page) => {
+  await hub(page);
+  await page.locator('.langs [data-lang=en]').click();
+  await page.evaluate(() => document.getElementById('heroMascot').addEventListener('click', (e) => { e.currentTarget.innerHTML = App.mascot('think'); }));
+  for (let i = 0; i < 5; i++) await page.locator('#heroMascot').click();
+  await page.waitForFunction(() => /secret|dizzy/i.test(document.getElementById('bubble').textContent), null, { timeout: 2000 });
+});
+await test('footer: redraws itself on a language change; before as a function, extra links, version only', {}, async (page) => {
+  await hub(page);
+  await page.locator('.langs [data-lang=en]').click();
+  await page.waitForFunction(() => document.querySelector('.foot .kit-more-btn')?.textContent === 'More', null, { timeout: 1000 });
+  const r = await page.evaluate(async () => {
+    const el = document.body.appendChild(document.createElement('div'));
+    let n = 0, clicked = 0;
+    Kit.footer.mount(el, { install: false, before: () => `<p class="b">draw ${++n}</p>`,
+      links: [{ label: { es: 'Ayuda', ca: 'Ajuda', en: 'Help' }, href: '#/help' }, { key: 'news', onClick: () => { clicked++; } }] });
+    const first = el.querySelector('.b').textContent;
+    el.querySelector('.kit-link-btn').click();
+    document.querySelector('.langs [data-lang=ca]').click();
+    await new Promise((ok) => setTimeout(ok, 50));
+    const v = document.body.appendChild(document.createElement('div'));
+    Kit.footer.mount(v, { versionOnly: true, name: 'Quiz', version: '1.0.0', before: '<p>Hi</p>' });
+    return { first, after: el.querySelector('.b').textContent, help: el.querySelector('a.kit-link').textContent, href: el.querySelector('a.kit-link').getAttribute('href'),
+      btn: el.querySelector('.kit-link-btn').textContent, clicked, line: el.querySelector('.kit-ver').textContent.replace(/\s+/g, ' '), only: v.textContent.replace(/\s+/g, ' ').trim(), lab: v.querySelectorAll('.kit-lab, .kit-more-btn').length };
+  });
+  assert.equal(r.first, 'draw 1');
+  assert.equal(r.after, 'draw 2', 'before() is called again on the redraw a language change makes');
+  assert.deepEqual([r.help, r.href, r.btn, r.clicked], ['Ajuda', '#/help', 'Novetats', 1], 'links in the current language; onClick runs');
+  assert.match(r.line, /Ajuda · Novetats · RV Labs$/, 'the links sit before RV Labs');
+  assert.equal(r.only, 'HiQuiz v1.0.0');
+  assert.equal(r.lab, 0, 'version only: nothing else on the line');
+  assert.equal(await page.locator('.foot .kit-more-btn').innerText(), 'Més', 'the app\'s own footer followed too, with no render() call');
+});
+await test('costume: the room a hat needs is reported and reserved, so the hat stays below the top bar', {}, async (page) => {
+  await hub(page, `${URL_}?season=christmas`);
+  await page.locator('#heroMascot svg[data-kit-costume]').waitFor({ state: 'attached' });
+  const r = await page.evaluate(() => {
+    const m = document.getElementById('heroMascot'), cs = getComputedStyle(m);
+    return { share: Kit.season.room('#heroMascot svg'), v: cs.getPropertyValue('--kit-hat-room').trim(), px: cs.getPropertyValue('--kit-hat-room-px').trim(), pad: cs.paddingTop,
+      hat: m.querySelector('.kit-costume').getBoundingClientRect().top, top: document.querySelector('.top').getBoundingClientRect().bottom };
+  });
+  assert.ok(r.share > 0.05 && r.share < 0.6, `a Santa hat needs room (${r.share})`);
+  assert.equal(+r.v, r.share);
+  assert.equal(r.pad, r.px, 'Pip\'s holder reserves it (style.css)');
+  assert.ok(r.hat >= r.top - 4, `the hat (${r.hat}) stays below the top bar (${r.top})`);
+  await hub(page, `${URL_}?season=summer`);
+  await page.locator('#heroMascot svg[data-kit-costume]').waitFor({ state: 'attached' });
+  assert.ok(await page.evaluate(() => Kit.season.room('#heroMascot svg')) < 0.03, 'sunglasses need no room');
+});
+await test('backup: collect() puts outside data in the file, restore() gets it back before the reload; a failing restore changes nothing', { setup: { found: ['sea'] } }, async (page) => {
+  await hub(page);
+  await page.evaluate(() => Kit.backup.start({ collect: async () => ({ db: [1, 2, 3] }), restore: async () => { throw new Error('no db'); }, icons: { export: '', import: '⬆️' } }));
+  await page.locator('.kit-more-btn').click();
+  assert.equal((await page.locator('.kit-bk-export').innerText()).trim(), 'Exportar mis datos', 'no icon when the app says so');
+  assert.match(await page.locator('.kit-bk-import').innerText(), /^⬆️ Importar/);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.kit-bk-export').click()]);
+  const file = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+  assert.deepEqual(file.extra, { db: [1, 2, 3] }, 'collect() went into the file');
+  await page.evaluate((id) => localStorage.setItem(`${id}.found`, '["steam"]'), STORE);
+  const input = page.locator('.kit-bk-import input');
+  await input.setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await page.locator('.kit-bk-yes').click();
+  await page.locator('.kit-bk-fail').waitFor();
+  assert.match(await page.locator('.kit-bk-fail').innerText(), /No se ha podido recuperar/);
+  assert.deepEqual(await stored(page, 'found'), ['steam'], 'a failing restore() leaves localStorage alone');
+  await page.locator('.kit-bk-no').click();
+  await page.evaluate(() => Kit.backup.start({ restore: async (extra, f) => { await new Promise((ok) => setTimeout(ok, 50)); localStorage.setItem('test.restored', JSON.stringify([extra, f.app])); } }));
+  await input.setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  const reloaded = page.waitForEvent('load');
+  await page.locator('.kit-bk-yes').click();
+  await reloaded;
+  await page.locator('.hero').waitFor();
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('test.restored'))), [{ db: [1, 2, 3] }, ID], 'restore() was awaited with the extra data');
+  assert.deepEqual(await stored(page, 'found'), ['sea'], 'then localStorage was restored');
+});
+await test('voice picker: a long voice name wraps inside the sheet at 150 % text on a small phone', { width: 320, height: 568 }, async (page) => {
+  await hub(page);
+  await page.evaluate(() => {
+    document.body.style.fontSize = '24px';
+    const sh = Kit.sheet.open({ title: 'Voz' });
+    sh.body.innerHTML = '<div class="kit-row"><select class="kit-sp-pick"><option>Automática: Microsoft Helena Online (Natural) - Spanish (Spain)</option></select><button type="button" class="btn small kit-btn kit-sp-try">🔈 Probar la voz</button></div>';
+  });
+  await fits(page, ['.kit-sheet', '.kit-sp-pick', '.kit-sp-try'], 'voice picker at 150 %');
 });
 
 // ---------- updates and offline (a real service worker) ----------
