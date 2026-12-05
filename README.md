@@ -17,7 +17,8 @@
 ## What it does
 
 - **A small, real app:** Pip's lab, where you mix two elements and discover what comes out. It is there to be replaced.
-- **The shell every RV Labs app shares:** three languages, the mascot's voice with one mute, install, What's new, offline and updates.
+- **The RV Labs kit every app shares:** three languages, install, What's new, offline and updates, a backup of the player's data,
+  seasonal costumes for the mascot and a few secrets, as small scripts each app vendors and never edits.
 - **One command to start a new app** from it, and the written standard the apps follow.
 - **Checks for any app:** data and version checks, a real Chrome test, and an audit against the conventions.
 
@@ -29,6 +30,6 @@ npm install && npm start    # then open http://localhost:8770/  (or: python3 -m 
 
 ## More
 
-[Start a new app](docs/NEW-APP.md) · [Conventions](docs/CONVENTIONS.md) · [How it's built and tested](docs/DEVELOPMENT.md) · [Spec](SPEC.md) · [Changelog](CHANGELOG.md)
+[Start a new app](docs/NEW-APP.md) · [Conventions](docs/CONVENTIONS.md) · [The kit](docs/KIT.md) · [How it's built and tested](docs/DEVELOPMENT.md) · [Spec](SPEC.md) · [Changelog](CHANGELOG.md)
 
 <p align="center"><sub>Part of <a href="https://rvlabs.app/">RV Labs</a>: small apps with big mascots.</sub></p>

@@ -4,8 +4,10 @@ The app is plain HTML, CSS and JavaScript, with no build step and no dependencie
 The rules every RV Labs app follows are in [CONVENTIONS.md](CONVENTIONS.md), and the project rules in [CLAUDE.md](../CLAUDE.md).
 
 ## Structure
-- `index.html`, `style.css`: the shell and the lab-notebook look (tokens on `:root`, light and dark). The `<head>` script decides the intro.
-- `app.js`: the core as `window.App` (storage, languages, data, router, mascot lines, footer, install, updates), the hub, What's new and the changelog page.
+- `app.json`: what the app is; the generated places follow it (`node kit/tools/app-json.mjs`, [CONVENTIONS.md § 13](CONVENTIONS.md#13-appjson)).
+- `kit/`: the RV Labs kit, the shared parts ([KIT.md](KIT.md)): intro, updates, install, languages, What's new, footer, backup, costumes, secrets.
+- `index.html`, `style.css`: the shell and the lab-notebook look (tokens on `:root`, light and dark). `kit/intro.js` in `<head>` decides the intro.
+- `app.js`: the core as `window.App` (storage, data, router, mascot lines), the hub, What's new and the changelog page, on the kit.
 - `fx.js`: effects only (the intro, bursts, eyes that follow a tap). Nothing here changes data.
 - `sound.js`: effects (Web Audio) and the mascot's voice (Web Speech), one mute.
 - `mascot.js`: Pip as SVG, UMD, global `Mascot`.
@@ -24,20 +26,32 @@ Add `?intro` to the URL to see the intro again.
 ## Tests
 ```bash
 npm test                         # all of the below
+node kit/tools/check.mjs         # kit/ matches kit/MANIFEST.json (--write after changing the kit)
+node kit/tools/app-json.mjs      # app.json and every place that repeats it (--write rewrites them)
 node scripts/validate.mjs        # data, languages, spoken lines, version, service worker list, index.html tags
 node scripts/test.mjs            # the pure logic (mix.js) and the mascot
-node scripts/test-browser.mjs    # real Chrome: intro, languages, the lab, footer, updates, offline, sizes in light and dark
+node scripts/test-browser.mjs    # real Chrome: intro, languages, the lab, footer, updates, offline, costumes, backup, secrets, sizes
 ```
+CI (`.github/workflows/test.yml`) runs the kit check and `npm test` on every push.
 
 ## Images
 ```bash
 npm run icons    # icons/ and docs/mascot.svg from mascot.js (--svg-only skips the PNGs)
-npm run og       # icons/og.png, the link preview, from <title> and og:description
+npm run og       # icons/og.png, the link preview, from app.json (name, pitch, colors.og, colors.ogInk)
+node kit/tools/costumes.mjs --out costumes.png   # the mascot in every seasonal costume and pose, light and dark
 npm run shots    # docs/phones.png: screenshots at 390×844, framed (scripts/frame.mjs)
 ```
 
 ## Start a new app
 See [NEW-APP.md](NEW-APP.md): `node scripts/new-app.mjs --id <repo> --name "<Name>" --mascot <Name>`.
+
+## The kit in other apps
+```bash
+node scripts/sync.mjs ../padel-score          # copy kit/ into an app (only kit/; it says what is left to do)
+node scripts/sync.mjs --check ../padel-score  # exit 1 when the app's kit differs from this one
+node scripts/shelf.mjs ../padel-score ../gym-coach > projects.js   # the rvlabs.app shelf from the apps' app.json
+```
+How to adopt it, module by module: [KIT.md](KIT.md).
 
 ## Audit an app
 ```bash

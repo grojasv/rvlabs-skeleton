@@ -3,10 +3,13 @@
 The starting point for every RV Labs app: a tiny real app (Pip's Lab) on the shared shell, plus the conventions, the checks and the tools.
 Pip, a lab flask with a face, is the mascot, with voice and soft sounds. Plain HTML/CSS/JS, no build step, GitHub Pages under `/rvlabs-skeleton/`
 (relative paths only). The plan, decisions and data formats are in `SPEC.md`; the shared rules are in `docs/CONVENTIONS.md`.
+The shared parts are the RV Labs kit in `kit/` (`docs/KIT.md`): the skeleton is where the kit is written; apps get copies through `scripts/sync.mjs`.
 
 ## Files
-- `index.html`, `style.css`: the shell and the look (tokens on `:root`, light and dark). The `<head>` script decides the intro before the first paint.
-- `app.js`: the core as `window.App` (storage, languages, data, router, mascot lines, footer, install, updates) and the hub. **`VERSION` here must match `CHANGELOG.md` and `CACHE` in `sw.js`.**
+- `app.json`: what the app is (id, names, colours, URLs, birthday, the mascot's costume anchors). `node kit/tools/app-json.mjs --write` writes the places that repeat it.
+- `index.html`, `style.css`: the shell and the look (tokens on `:root`, light and dark). `kit/intro.js` in `<head>` decides the intro before the first paint.
+- `app.js`: the core as `window.App` (storage, data, router, mascot lines, the hub) on the kit (languages, footer, install, What's new, updates). **`VERSION` here must match `CHANGELOG.md` and `CACHE` in `sw.js`.**
+- `kit/`: the shared kit (`docs/KIT.md`). A kit change: edit, `node kit/tools/check.mjs --write`, bump `kit/VERSION` and `Kit.VERSION` for a release, test, then sync it to the apps.
 - Feature screens register themselves on `App` (`App.routes`, `App.acts`, `App.tabs`, `App.homeCards`, `App.need`): `lab.js` (the example).
 - Pure rules are UMD files with no DOM, tested in `scripts/test.mjs`: `mix.js`.
 - `fx.js`: effects only (intro, bursts, eyes). Never changes data; everything is skipped with `prefers-reduced-motion`. `?intro` forces the intro.
@@ -22,7 +25,7 @@ Pip, a lab flask with a face, is the mascot, with voice and soft sounds. Plain H
 - No medical, nutrition or money advice.
 
 ## Rules
-- `npm test` must pass before every commit: `validate.mjs`, `test.mjs` and `test-browser.mjs` (real Chrome through playwright-core; `npm install` once).
+- `npm test` must pass before every commit: the kit check, the app.json check, `validate.mjs`, `test.mjs` and `test-browser.mjs` (real Chrome through playwright-core; `npm install` once). CI runs the same (`.github/workflows/test.yml`).
 - Every rule change in a pure file gets a test. Every new screen gets a browser test, including the sizes below.
 - Everything that needs a user gesture (sound, speech) happens inside a tap.
 - Anything that must not be cut by an update reload calls `App.busy(true)` and then `App.busy(false)`.

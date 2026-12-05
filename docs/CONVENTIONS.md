@@ -2,6 +2,8 @@
 
 Every RV Labs app (padel-score, gym-coach, heladero-loco, laboratorio-mellis, economics-game and every new one) follows
 this page. The skeleton is the reference: it does everything written here, and `scripts/audit.mjs` checks any app against it.
+The shared parts are the **RV Labs kit** (`kit/`, [KIT.md](KIT.md)): an app vendors it with `scripts/sync.mjs` and never edits it.
+What the app is (id, names, colours, URLs) lives in one file, `app.json` (section 13).
 
 This page replaces `docs/APP-CONVENTIONS.md` in rvlabs-website. The image scripts that lived there (`og.mjs`,
 `frame.mjs`, `frame-portrait.mjs`, `shots-example.mjs`) are now `scripts/og.mjs`, `scripts/frame.mjs` and `scripts/shots.mjs` here.
@@ -40,9 +42,9 @@ All in `index.html`, the manifest and `icons/`. `scripts/validate.mjs` checks ea
 - A tap anywhere skips it. Afterwards the layer is removed, so it never blocks the app.
 - It never plays with `prefers-reduced-motion: reduce`, or with the app's own calm setting when it has one.
 - `?intro` in the URL forces it, for testing and screenshots. Reduced motion still wins.
-- It is decided **before the first paint**, so the hub never flashes first: a small inline script in `<head>` adds `intro` to `<html>`,
-  CSS hides everything but the intro layer while that class is on, and a 3.5 s safety timer removes it whatever happens.
-  `fx.js` builds the layer and plays it.
+- It is decided **before the first paint**, so the hub never flashes first: `<script src="kit/intro.js" data-id="<repo>">` in `<head>`
+  adds `intro` to `<html>`, CSS hides everything but the intro layer while that class is on, and a 3.5 s safety timer removes it whatever
+  happens. `fx.js` plays it with `Kit.intro.play({ html })`.
 
 ## 4. The shell
 One core object on `window` (`App`, in `app.js`) and one file per feature screen. A feature registers itself:
@@ -57,12 +59,19 @@ Object.assign(App.T, { tabLab: { es: 'Laboratorio', ca: 'Laboratori', en: 'Lab' 
 ```
 
 What every app has:
+- **The kit does the shared parts** (`Kit.i18n`, `Kit.footer`, `Kit.install`, `Kit.news`, `Kit.update`, `Kit.backup`, `Kit.season`, `Kit.secrets`:
+  [KIT.md](KIT.md)); `app.js` keeps the app's own (routes, data, the mascot's lines) and wraps the kit where features call it (`App.busy`).
 - **Languages:** ES, CA, EN. The saved choice, else the phone's language, else ES. `App.t('key')` or `App.t({ es, ca, en })`, with `{x}` placeholders.
 - **The mascot talks:** `App.say('key', vars)` picks a random line from `data/lines.json` (never the same twice in a row), shows it in the hub's
   bubble or in a toast with the mascot's head, and speaks it unless muted.
 - **Sound:** `sound.js`, Web Audio effects with no files and Web Speech for the voice. **One mute** for both, in the top bar.
+  <!-- voice: a link to docs/SPEECH.md (recorded lines) goes here once the voice lands in the skeleton -->
 - **Install:** a button in the footer. Where the browser cannot prompt, it shows how to do it by hand (iPhone and other browsers).
-- **Footer:** `Name vX.Y.Z · What's new` and the quiet `RV Labs` link. A red dot when there is news the player has not seen.
+- **Footer:** `Name vX.Y.Z · What's new · More` and the quiet `RV Labs` link (`Kit.footer`). A red dot when there is news the player has not seen.
+  **More** opens a sheet with the player's data (backup) and whatever else the app adds (`Kit.more.add`).
+- **Backup:** everything lives only on the phone, so the player can export it to a file and import it back (`Kit.backup`). A file from another app is never imported.
+- **Seasonal costumes:** the mascot dresses up on its birthday, New Year, Sant Jordi, Halloween, Christmas and in summer (`Kit.season`, the `costume` in `app.json`).
+- **Secrets:** five quick taps on the mascot, and the party (Konami code, or a long press on the version) (`Kit.secrets`, the `secret` pool in `data/lines.json`).
 - **What's new** (`#/news`, from `data/news.json`): short, for players, ES/CA/EN. Below it, the technical `CHANGELOG.md` rendered in the app (`#/changelog`).
 - **Toast** at the bottom, **bottom nav** from two tabs, **light and dark** themes from `prefers-color-scheme` (tokens on `:root`).
 - **Safe areas** (`env(safe-area-inset-*)`), **reduced motion** (every animation off), **fluid sizes** (`clamp()`, `dvh`), and a
@@ -70,7 +79,8 @@ What every app has:
 - **Effects** live in `fx.js` and never change data. `App.calm()` says whether motion is reduced.
 
 ## 5. Storage
-- Everything in `localStorage` is under one prefix: the repo name (`rvlabs-skeleton.lang`, `rvlabs-skeleton.found`). Use `App.store.get/set/del`.
+- Everything in `localStorage` is under one prefix: the repo name (`rvlabs-skeleton.lang`, `rvlabs-skeleton.found`). Use `App.store.get/set/del` (`Kit.store(prefix)`).
+  The backup exports every key under the prefix, so nothing the player cares about may live outside it.
 - The intro key is `<repo>.intro` in `sessionStorage`. The cache is `<repo>-<version>`. One name for all three.
 - An older app that already keeps data under another prefix sets `STORE` in `app.js` to it, and keeps it: moving players' data needs a migration.
 - Every read and write sits in `try`: private mode can throw. Values are JSON.
@@ -82,7 +92,7 @@ What every app has:
 - The service worker is network-first with `cache: 'no-cache'` (GitHub Pages sends `max-age=600`), so a release is never hidden behind a cache.
   The cache is only the offline fallback, and `index.html` answers any page offline. `SHELL` lists every file the app needs offline.
 - Updates: the app checks for a new worker whenever it comes back to the screen (`visibilitychange` → `reg.update()`). When a new version takes over
-  (`controllerchange`), the page reloads once, but never while a feature says it is busy (`App.busy(true)` … `App.busy(false)`).
+  (`controllerchange`), the page reloads once, but never while a feature says it is busy (`App.busy(true)` … `App.busy(false)`). `Kit.update` does all of it.
   The first install is not a reason to reload; a release during that first session is. After an update the mascot says which version is running.
 
 ## 7. Content rules
@@ -99,12 +109,15 @@ What every app has:
 
 ## 9. Tests and checks
 `npm test` runs, in order:
+- `node kit/tools/check.mjs`: `kit/` is an untouched copy of a released kit (its checksum manifest). `node kit/tools/app-json.mjs`: section 13.
 - `scripts/validate.mjs`: data, all three languages (data and the `{ es, ca, en }` strings in the scripts), spoken-line rules, one version and one id,
   every `SHELL` file exists, every file `index.html` loads is in `SHELL`, the tags in section 2, `og.png` is 1200×630.
 - `scripts/test.mjs`: the pure logic. Pure files are UMD with no DOM (like `mix.js`), so Node requires them as they are. Every rule change gets a test.
 - `scripts/test-browser.mjs`: real Chrome. The intro (plays, never flashes the hub, a tap skips it, no replay on reload, `?intro`, reduced motion, not on a deep link),
   the language switch, each feature, the footer, What's new, mute, install help, the update flow with a real service worker, offline, and
   nothing cut off at the sizes below in light and dark. Any page error or console error fails it.
+
+`.github/workflows/test.yml` runs the kit check and `npm test` (headless Chrome, Ubuntu) on every push: the same file in every app.
 
 `scripts/audit.mjs <path>` checks any app against this page. Each check is `safe` (a tag, a file, a version, a doc: fixing it changes nothing a player sees)
 or `behaviour` (it changes what the player sees or how the app acts: fix it on purpose and test it in the browser).
@@ -143,3 +156,46 @@ Commits use the GitHub noreply email in the repo-local git config, never a work 
 | Fonts | Google Fonts in every app | system fonts in the skeleton | The first paint needs no third party. `sw.js` still caches Google Fonts for an app that adds one. |
 | Local run | `python3 -m http.server <port>` | `npm start` (Node), Python still works | Node is already needed for the scripts. |
 | Spoken lines | 12 words and no emoji (padel, heladero); also no symbols (gym) | 12 words, no emoji, no symbols or digits | Text-to-speech reads them badly. |
+
+## 13. app.json
+One file at the app's root says what the app is. Everything that repeats it is generated or checked from it: `node kit/tools/app-json.mjs`
+checks the file and every place below, `--write` rewrites those places (only them, never free text). `npm test` runs the check.
+
+```json
+{
+  "id": "star-cards", "name": "Star Cards", "mascot": "Nova", "short": "Stars",
+  "pitch": "Star Cards, hosted by Nova, a star with a plan.",
+  "description": "Nova, la estrella, te enseña las constelaciones carta a carta.",
+  "langs": ["es", "ca", "en"], "lang": "es",
+  "colors": { "light": "#fff4f8", "dark": "#22101a", "theme": "#c2185b", "og": "#c2185b", "ogInk": "#ffffff" },
+  "url": "https://grojasv.github.io/star-cards/", "repo": "https://github.com/grojasv/star-cards",
+  "birthday": "12-05",
+  "shelf": { "blurb": "Nova, a star with a plan, teaches you the constellations card by card.", "wide": [false, false] },
+  "costume": { "…": "KIT.md, season.js" }
+}
+```
+
+| Field | Required | What it is | Where it goes |
+|---|---|---|---|
+| `id` | yes | the repo name, kebab-case | URL, cache name `<id>-<version>`, intro key, `package.json` name, `const ID` |
+| `name` | yes | the app's name | README `<h1>`, `const NAME`, the shelf |
+| `mascot` | yes | the mascot's name | `<title>` (`Name · Mascot`), the shelf's host |
+| `title` | no | `<title>`, `og:title`, manifest `name`. Default `name · mascot` (set it when the mascot has the app's name) | head, manifest |
+| `short` | no | the home-screen name. Default `name` | manifest `short_name` |
+| `pitch` | yes | one line in English | README, `og:description`, the shelf's default blurb, `og.png` |
+| `description` | yes | one sentence in the default language | `<meta name="description">`, manifest `description` |
+| `langs`, `lang` | yes | the languages in the app's order, and the default | `<html lang>`, manifest `lang`, README `▶ Play` line |
+| `colors` | yes | `light`, `dark` (theme-color); `theme` (manifest); `background` (default `light`); `og`, `ogInk` (link preview, default `theme`, white); `icon` (icon background, default `theme`). `#rrggbb` | head, manifest, `og.mjs`, `make-icons.mjs` |
+| `url`, `repo` | yes | the live URL (ending in `/`), the GitHub repo | `og:url`, `og:image`, README |
+| `prefix` | no | the `localStorage` prefix. Default `id`; an older app keeps its own | `const STORE`, the kit, the backup |
+| `birthday` | no | `MM-DD`, the day the app first went live | the party hat (`Kit.season`) |
+| `shelf` | no | `blurb` (default `pitch`), `color` (default `colors.theme`), `host` (default `mascot`), `wide` ([shot 1, shot 2] landscape), `hidden` | rvlabs.app's `projects.js`, via `scripts/shelf.mjs` |
+| `seasons` | no | `false` turns costumes off; `{ "skip": ["summer"] }` leaves some out | `Kit.season` |
+| `costume` | no | where the costumes go on the mascot (one object, or a list for several heads) | `Kit.season`, `kit/tools/costumes.mjs` |
+| `backup` | no | `{ "keys": [...] }` only these, `{ "skip": [...] }` never these | `Kit.backup` |
+
+Generated places carry markers, `<!-- app.json: generated … -->` … `<!-- /app.json -->`: the head tags (theme-color, title, description, og and
+twitter tags) and the README header (`<h1>`, pitch, `▶ Play` line). Edit `app.json`, then `--write`; never edit inside the markers.
+The rest is checked in place: `<html lang>`, the intro's `data-id`, the manifest's names, description, language and colours, `const ID`,
+`const STORE` and `const NAME` in `app.js`, the cache prefix in `sw.js` and the `package.json` name.
+
