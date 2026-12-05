@@ -717,6 +717,84 @@ for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844
   });
 }
 
+// ---------- kit 1.3.1: what the seven apps found ----------
+await test('sound (1.3.1): a newer kit sound takes over from an older one (left() is the newer one\'s); overlap: mix keeps both', { setup: { mute: false } }, async (page) => {
+  await page.addInitScript(audioProbe);
+  await hub(page);
+  await page.locator('.lab-card .btn').click(); // the first gesture
+  const r = await page.evaluate(async () => {
+    const jingle = Kit.sound.play('jingle'), o1 = window.__osc;
+    const error = Kit.sound.play('error'), o2 = window.__osc;
+    const left = Kit.sound.left();
+    Kit.sound.stop();
+    const j2 = Kit.sound.play('jingle'), e2 = Kit.sound.play('error', { overlap: 'mix' });
+    const leftMix = Kit.sound.left();
+    Kit.sound.stop();
+    return { jingle, error, o1, o2, left, j2, e2, leftMix };
+  });
+  assert.ok(r.jingle > 800 && r.error > 0 && r.error < r.jingle, JSON.stringify(r));
+  assert.ok(r.o2 > r.o1, 'the newer sound plays (its notes are scheduled)');
+  assert.ok(Math.abs(r.left - r.error) < 120, `the older jingle stopped counting: left ${r.left} ms, the error lasts ${r.error} ms`);
+  assert.ok(r.leftMix > r.e2 + 200, `overlap: 'mix': the jingle still counts (${r.leftMix} ms left)`);
+});
+await test('share (1.3.1): the invitation: "Play it too" by default, "Made with" for an app that is not a game (option or app.json)', {}, async (page) => {
+  await hub(page);
+  await page.locator('.langs [data-lang=en]').click();
+  const text = (o) => page.evaluate(async (x) => (await Kit.share.card({ title: 'Trip', value: '6', ...x })).text, o);
+  assert.match(await text({}), /\nPlay it too on RV Labs Skeleton: https:\/\/grojasv\.github\.io\/rvlabs-skeleton\/$/);
+  assert.match(await text({ invite: 'made' }), /\nMade with RV Labs Skeleton: https:\/\/grojasv\.github\.io\/rvlabs-skeleton\/$/);
+  assert.match(await text({ invite: { es: 'Hecho con {name}', ca: 'Fet amb {name}', en: 'Kept with {name}: {url}' } }), /\nKept with RV Labs Skeleton: https:/);
+  assert.equal(await text({ invite: 'none' }), 'Trip: 6');
+  await page.locator('.langs [data-lang=ca]').click();
+  assert.match(await text({ invite: 'made' }), /\nFet amb RV Labs Skeleton: /);
+});
+await test('share (1.3.1): app.json "share": { "invite": "made" } sets the app\'s invitation', {}, async (page) => {
+  await page.route(/\/app\.json$/, async (route) => { const r = await route.fetch(); const j = await r.json(); route.fulfill({ response: r, json: { ...j, share: { invite: 'made' } } }); });
+  await hub(page);
+  assert.match(await page.evaluate(async () => (await Kit.share.card({ title: 'x', value: '1' })).text), /\nHecho con RV Labs Skeleton: https:/);
+});
+await test('share (1.3.1): with real type a big value never drops a piece to a second line; Pip is cropped to his drawing', {}, async (page) => {
+  await hub(page);
+  const r = await page.evaluate(async () => {
+    const out = [];
+    for (const value of ['1.638.400 €', '1.638.400 €\u200a', '819.200 €', '99.999.999 €', '6-7, 7-6, 10-8', '12:34:56']) {
+      for (const size of ['portrait', 'square', 'story']) {
+        const c = await Kit.share.card({ title: '¿Te lo llevas?', value, label: '¡Me lo he llevado todo!', lines: ['Ana · Escalón 15/15'], size });
+        const v = c.layout.blocks.find((b) => b.kind === 'value');
+        if (v.lines.length !== 1) out.push(`${value} ${size}: ${v.lines.map((l) => l.text).join(' | ')}`);
+      }
+    }
+    const c = await Kit.share.card({ title: 'Hola', value: '7' });
+    return { out, m: c.layout.mascot, H: c.height };
+  });
+  assert.deepEqual(r.out, []);
+  assert.ok(r.m.h >= r.H * 0.3, `with little text Pip is big: ${r.m.w}×${r.m.h}`);
+});
+for (const [width, height] of [[640, 360], [360, 640]]) for (const dark of [false, true]) {
+  await test('share sheet (1.3.1): with tall app buttons and text at 130 % both buttons are on the screen', { width, height, dark, text: 130 }, async (page) => {
+    await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'share', { configurable: true, value: async () => {} }); Object.defineProperty(Navigator.prototype, 'canShare', { configurable: true, value: () => true }); });
+    await hub(page);
+    await page.addStyleTag({ content: '.btn { min-height: 64px; padding: 16px 28px; font-size: 1.25rem; }' }); // an app with big buttons (padel-score's are tall)
+    await page.goto(`${URL_}#/lab`);
+    for (const id of ['water', 'fire']) await page.locator(`[data-act=pick][data-id=${id}]`).click();
+    await page.locator('#mixBtn').click();
+    await page.locator('.share-btn').click();
+    await page.locator('.kit-sh-img').waitFor();
+    await page.locator('.kit-sh-img').evaluate((img) => img.decode());
+    await page.waitForTimeout(450); // the sheet's opening animation
+    const r = await page.evaluate(() => {
+      const sheet = document.querySelector('.kit-sheet').getBoundingClientRect();
+      const btn = (sel) => document.querySelector(sel).getBoundingClientRect();
+      const img = document.querySelector('.kit-sh-img').getBoundingClientRect();
+      return { bottom: Math.min(sheet.bottom, innerHeight), share: btn('.kit-sh-share').bottom, save: btn('.kit-sh-save').bottom, img: Math.round(img.height), scroll: document.querySelector('.kit-sheet').scrollTop };
+    });
+    assert.ok(r.share <= r.bottom + 0.5 && r.save <= r.bottom + 0.5, `Share ends at ${Math.round(r.share)}, Save at ${Math.round(r.save)}, the sheet at ${Math.round(r.bottom)}`);
+    assert.equal(r.scroll, 0, 'without scrolling');
+    assert.ok(r.img >= 64, `the card still shows (${r.img} px)`);
+    await fits(page, ['.kit-sheet', '.kit-sh-hint', '.kit-sh-img', '.kit-sh-share', '.kit-sh-save'], 'share sheet');
+  });
+}
+
 // ---------- updates and offline (a real service worker) ----------
 await test('updates: no reload on first install, waits while busy, reloads once, works offline', { sw: true }, async (page, ctx) => {
   bumped = false;

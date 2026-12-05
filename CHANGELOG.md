@@ -2,6 +2,22 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.5.1] - 2026-12-05
+### Fixed
+- **Kit 1.3.1** (`docs/KIT.md`, "Upgrading from 1.3.0 to 1.3.1"), what the seven apps found with 1.3.0, strictly backwards compatible:
+- Share cards: the mascot is cropped to its drawing and drawn clearly bigger (the twins took a fifth of the card's width), and the card is balanced, in all three sizes; the mascot and the type share the room by a score instead of the type always winning.
+- Share cards: a big value shrunk to one line is fitted with a margin and checked at the size it is drawn ("1.638.400 €" no longer drops its € to a second line); economics-game's trailing hair space keeps working.
+- Share cards: a separator (`·`, `•`, `-`, `–`, `—`, `|`, `/`, `→`) standing between two words never starts or ends a line.
+- Share cards: the big value and the headline always read on the card (a navy main colour on a dark card is lit up in its own hue, not mixed into a grey); colours an app passes are kept.
+- Share cards: the circles keep clear of the text and the mascot, and are quieter on dark cards.
+- Share sheet: Share and Save always show at 360 × 640 and 640 × 360 with text at 130 %, however tall the app's buttons (side by side on a phone on its side; the preview gives up height when it must).
+- Sound: two different kit sounds no longer pile up: the newer takes over and the older fades in 60 ms (`overlap: 'mix'` keeps 1.3.0's behaviour).
+- Sound: `transpose` never moves the jingle (documented; apps wrote theirs around it); `app.json` `sound.transposeJingle: true` is the opt-in.
+- Share cards: a neutral invitation for apps that are not games, "Made with <name>: <url>" (`invite: 'made'`, or `app.json` `"share": { "invite": "made" }`); the default stays "Play it too on…".
+- The audit: `share-card` reads every folder of the app and accepts `Kit.share.card`, optional chaining and an alias; `mute` counts `Kit.sound` and `Kit.speech` as sound.
+- `docs/KIT.md`: the jingle table lists the jingles the apps shipped; "Upgrading from 1.3.0 to 1.3.1" lists the app workarounds that can go (all optional).
+- Service worker cache `rvlabs-skeleton-0.5.1`.
+
 ## [0.5.0] - 2026-12-05
 ### Added
 - **Kit 1.3.0** (`docs/KIT.md`, "Upgrading from 1.2.1 to 1.3.0"):

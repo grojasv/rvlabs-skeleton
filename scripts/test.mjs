@@ -255,6 +255,27 @@ test('audit: app.json accept marks a known difference as ACCEPTED, counted apart
   const bad = audit((tmp) => appJsonIn(tmp, (j) => ({ ...j, accept: { 'storage-prefix': '' } })));
   assert.equal(bad.byId['app-json'].status, 'FAIL', 'an empty reason is not valid');
 });
+test('audit (1.3.1): a share card is found in any folder of the app, as Kit.share.card, with optional chaining or an alias; Kit.sound and Kit.speech count as sound', () => {
+  const page = (tmp, dir, js) => {
+    mkdirSync(join(tmp, dir), { recursive: true });
+    writeFileSync(join(tmp, dir, 'index.html'), '<!doctype html><script src="../kit/core.js"></script><script src="../kit/share.js"></script><script src="room.js"></script>');
+    writeFileSync(join(tmp, dir, 'room.js'), js);
+  };
+  for (const js of ['Kit.share.open({ title })', 'window.Kit?.share?.card({ title })', 'Kit?.share.open?.({})', 'const share = window.Kit?.share;\nbtn.onclick = () => share.open(spec);', 'const { open } = Kit.share; open(x);']) {
+    const r = audit((tmp) => page(tmp, 'families', js));
+    assert.equal(r.byId['share-card'].status, 'PASS', `${js}: ${r.byId['share-card'].reason}`);
+  }
+  const none = audit((tmp) => page(tmp, 'families', 'const share = Kit.share; // never opened'));
+  assert.equal(none.byId['share-card'].status, 'FAIL', 'an alias that never opens a card is no share card');
+  const tests = audit((tmp) => writeFileSync(join(tmp, 'scripts/test-browser.mjs'), 'await page.evaluate(() => Kit.share.open({}))'));
+  assert.equal(tests.byId['share-card'].status, 'FAIL', 'a test that opens a card is not the app sharing one');
+  const quiet = audit((tmp) => writeFileSync(join(tmp, 'app.js'), '// nothing sounds'));
+  assert.equal(quiet.byId.mute.status, 'N/A');
+  const kitOnly = audit((tmp) => writeFileSync(join(tmp, 'app.js'), "Kit.speech.say('hola'); Kit.sound.play('jingle');"));
+  assert.equal(kitOnly.byId.mute.status, 'FAIL', 'Kit.speech and Kit.sound are sound: it needs a mute');
+  const muted = audit((tmp) => writeFileSync(join(tmp, 'app.js'), "Kit.sound.start({ muted: () => muted }); Kit.sound.play('jingle');"));
+  assert.equal(muted.byId.mute.status, 'PASS');
+});
 test('audit: the exit code ignores accepted checks', () => {
   // The skeleton's own files fail only checks this copy cannot pass (kit, docs, CI): accept them all and the audit exits 0.
   const first = audit(() => {});
@@ -328,7 +349,7 @@ test('sound: vibration patterns are short and follow the sound', () => {
   }
   assert.equal(Sound.pattern('jingle', { jingle: { notes: 'C5 E5 G5', tempo: 120 } }).filter((_, i) => i % 2 === 0).length, 3, 'a pulse per note');
 });
-test('sound: the jingle table in docs/KIT.md: Pip\'s and seven suggestions, valid and distinct', () => {
+test('sound: the jingle table in docs/KIT.md: Pip\'s and the seven apps\' (as they shipped), valid and distinct', () => {
   const doc = readFileSync(join(root, 'docs/KIT.md'), 'utf8');
   const block = doc.match(/<!-- jingles -->\s*```json\n([\s\S]*?)```/);
   assert.ok(block, 'docs/KIT.md has the jingles block');
@@ -390,6 +411,103 @@ test('share: card colours keep their contrast, light and dark', () => {
     assert.ok(Share.contrast(p.accent, p.bg) >= 3, `the big value on bg (${dark ? 'dark' : 'light'}: ${p.accent})`);
     assert.ok(Share.contrast(p.bandInk, p.band) >= 3, 'the footer');
   }
+});
+
+// ---------- kit 1.3.1: what the seven apps found ----------
+test('share (1.3.1): a separator never starts or ends a line; it breaks with the words around it', () => {
+  const m = (s) => fakeMeasure(s, 10);
+  for (const text of ['¡Gana Guillermina Echeverría • Fernanda Villalobos!', 'Pádel · 2 h 47 min · 28 sept 2026 · Club de Pádel', 'Palma (PMI) → Marrakech (RAK) → Fez → Palma (PMI)', 'Ana - Bea contra Carla - Dani', 'Una línea — El Titán dice algo largo']) {
+    for (const max of [120, 150, 200, 260]) { // each separator with its two words fits a line (narrower: they break as before)
+      const lines = Share.wrap(m, text, max);
+      assert.equal(lines.join('').replace(/\s+/g, ''), text.replace(/\s+/g, ''), 'nothing lost');
+      for (const l of lines) assert.ok(!/^[·•→\-—]\s|\s[·•→\-—]$/.test(l) && !/^[·•→\-—]$/.test(l), `${max}: «${l}» starts or ends on a separator (${lines.join(' | ')})`);
+    }
+  }
+  assert.ok(Share.wrap(m, 'Echeverría • Fernanda', 70).every((l) => m(l) <= 70 || !/\s/.test(l)));
+  assert.deepEqual(Share.wrap(m, '6-4 7-5', 30), ['6-4', '7-5'], 'a hyphen inside a word is no separator');
+});
+test('share (1.3.1): the big value fits one line with a margin, measured at the size it is drawn', () => {
+  // A measure that does not scale exactly with the size (as real type does not): a little wider at smaller sizes.
+  const measure = (s, size, w) => Array.from(String(s)).length * size * 0.55 * (w >= 800 ? 1.08 : 1) * (1 + 6 / Math.max(10, size));
+  for (const value of ['1.638.400 €', '1.638.400 €\u200a', '99.999.999 €', '12:34:56', '6-7, 7-6, 10-8']) {
+    for (const [W, H] of Object.values(Share.SIZES)) {
+      const L = Share.layout(measure, { title: 'Te lo llevas', value, label: 'x', mascot: true, name: 'n', url: 'u' }, W, H);
+      const v = L.blocks.find((b) => b.kind === 'value');
+      assert.equal(v.lines.length, 1, `${value} at ${W}×${H}: ${v.lines.map((l) => l.text).join(' | ')}`);
+      assert.ok(measure(v.lines[0].text, v.size, 900) <= L.inner, `${value} at ${W}×${H}: drawn at ${v.size} it fits`);
+      assert.equal(v.size, Math.floor(v.size * 10) / 10, 'drawn at the size it was measured at');
+    }
+  }
+});
+test('share (1.3.1): a mascot wider or taller than square keeps its shape and stays inside the text column', () => {
+  const measure = (s, size) => fakeMeasure(s, size);
+  const base = { title: 'Hola', value: '7', name: 'n', url: 'u' };
+  for (const aspect of [0.5, 1, 1.9, 3]) {
+    const L = Share.layout(measure, { ...base, mascot: aspect }, 1080, 1350);
+    assert.ok(Math.abs(L.mascot.w / L.mascot.h - aspect) < 0.02, `aspect ${aspect}: ${L.mascot.w}×${L.mascot.h}`);
+    assert.ok(L.mascot.w <= L.inner, 'never wider than the text');
+    assert.ok(Math.abs(L.mascot.x + L.mascot.w / 2 - 540) <= 1, 'centred');
+  }
+  const square = Share.layout(measure, { ...base, mascot: true }, 1080, 1350);
+  assert.ok(square.mascot.h >= 1350 * 0.3, `with little text the mascot is big (${square.mascot.h})`);
+  const top = square.mascot.y - square.pad, bottom = square.band.y - (square.blocks.at(-1).lines.at(-1).y + square.blocks.at(-1).size / 2);
+  assert.ok(Math.abs(top - bottom) < 1350 * 0.08, `balanced: ${Math.round(top)} above, ${Math.round(bottom)} below`);
+});
+test('share (1.3.1): the value and the headline read on the card, whatever the app\'s colours; explicit colours win', () => {
+  const apps = {
+    padel: { light: '#eaf2ff', dark: '#0d1a33', theme: '#0d1a33', og: '#1f5fbf' },
+    pale: { light: '#ffe9f5', dark: '#1f1a3d', theme: '#ffe9f5', og: '#ff6fb5', ogInk: '#ffffff' },
+    grey: { light: '#888888', dark: '#777777', theme: '#808080' },
+    mint: { light: '#fff7e8', dark: '#1d1830', theme: '#8fe0c4' },
+  };
+  const grey = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return Math.max(r, g, b) - Math.min(r, g, b) < 30; };
+  for (const [name, c] of Object.entries(apps)) for (const dark of [false, true]) {
+    const p = Share.palette(c, dark);
+    assert.ok(Share.contrast(p.ink, p.bg) >= (name === 'grey' ? 4.5 : 7), `${name} ${dark ? 'dark' : 'light'}: the headline (${p.ink} on ${p.bg})`);
+    assert.ok(Share.contrast(p.accent, p.bg) >= 3.2, `${name} ${dark ? 'dark' : 'light'}: the value (${p.accent} on ${p.bg})`);
+  }
+  const navy = Share.palette(apps.padel, true);
+  assert.ok(!grey(navy.accent), `padel-score on a dark card: a blue, not a grey (${navy.accent})`);
+  assert.ok(Share.contrast(navy.accent, navy.bg) >= 4.5);
+  assert.equal(Share.palette(apps.padel, true, { accent: '#ffcf24' }).accent, '#ffcf24', 'an explicit colour is kept');
+  const onBg = Share.palette(apps.padel, false, { bg: '#101010' });
+  assert.ok(Share.contrast(onBg.ink, '#101010') >= 7, 'the headline is worked out against the app\'s own background');
+  // the colours an app already got, when they read, are unchanged
+  assert.deepEqual(Share.palette({ light: '#eef3ff', dark: '#0b0b3d', theme: '#0000a8', og: '#0000a8', ogInk: '#fefe54' }, true).accent, '#fefe54');
+});
+test('share (1.3.1): the circles keep clear of every line of text, the mascot and the footer', () => {
+  const measure = (s, size, w) => fakeMeasure(s, size) * (w >= 800 ? 1.08 : 1);
+  const spec = { title: 'Un titular bastante largo para la tarjeta', value: '1.638.400 €', label: 'me lo llevo', lines: ['Ana · Escalón 15/15', '¿Me superas? Una línea larga de verdad'], mascot: true, name: 'n', url: 'u' };
+  for (const [W, H] of Object.values(Share.SIZES)) {
+    const L = Share.layout(measure, spec, W, H);
+    const circles = Share.decor(L, measure, W, H);
+    for (const c of circles) {
+      for (const b of L.blocks) for (const l of b.lines) {
+        const w = measure(l.text, b.size, b.weight), x0 = l.x - w / 2, x1 = l.x + w / 2, y0 = l.y - b.size / 2, y1 = l.y + b.size / 2;
+        const d = Math.hypot(Math.max(x0 - c.x, 0, c.x - x1), Math.max(y0 - c.y, 0, c.y - y1));
+        assert.ok(d >= c.r, `${W}×${H}: a circle at ${Math.round(c.x)},${Math.round(c.y)} r ${Math.round(c.r)} touches «${l.text}»`);
+      }
+      assert.ok(c.y + c.r <= L.band.y, 'not over the footer');
+    }
+  }
+});
+test('sound (1.3.1): transpose leaves the jingle as written unless transposeJingle; overlap and transposeJingle are checked', () => {
+  const s = { transpose: 2, jingle: { notes: 'C5:0.5 E5:0.5 G5', tempo: 180 } };
+  assert.deepEqual(Sound.plan('jingle', s).events.map((e) => e.f[0]), Sound.plan('jingle', { jingle: s.jingle }).events.map((e) => e.f[0]), 'the jingle as written');
+  const win = Sound.plan('win', s).events, tail = win.slice(-3).map((e) => Math.round(e.f[0]));
+  assert.deepEqual(tail, [523, 659, 784], 'the end of win is the jingle as written');
+  assert.ok(Math.abs(win[0].f[0] / Sound.note('C5') - Math.pow(2, 2 / 12)) < 1e-6, 'the fanfare that opens win moves');
+  const up = Sound.plan('jingle', { ...s, transposeJingle: true }).events.map((e) => e.f[0]);
+  assert.ok(Math.abs(up[0] / Sound.note('C5') - Math.pow(2, 2 / 12)) < 1e-6, 'transposeJingle: true moves it');
+  assert.ok(Math.abs(Sound.plan('win', { ...s, transposeJingle: true }).events.at(-1).f[0] / Sound.note('G5') - Math.pow(2, 2 / 12)) < 1e-6, 'and the end of win');
+  assert.deepEqual(Sound.check({ ...s, transposeJingle: true }), []);
+  assert.match(Sound.check({ transposeJingle: 'yes' }).join(), /transposeJingle/);
+});
+test('app.json (1.3.1): "share": { "invite" } is checked', async () => {
+  const { problems } = await import('../kit/tools/app-json.mjs');
+  const app = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8'));
+  for (const invite of ['play', 'made', 'none', false, { es: 'Hecho con {name}: {url}', en: 'Made with {name}: {url}' }]) assert.deepEqual(problems({ ...app, share: { invite } }), [], JSON.stringify(invite));
+  for (const share of [{ invite: 'game' }, { invite: { de: 'x' } }, { other: 1 }, 'made']) assert.match(problems({ ...app, share }).join(), /share is not valid/, JSON.stringify(share));
 });
 
 // ---------- kit 1.3: releases and kit updates by themselves ----------

@@ -212,6 +212,7 @@ checks the file and every place below, `--write` rewrites those places (only the
 | `costume` | no | where the costumes go on the mascot (one object, or a list for several heads) | `Kit.season`, `kit/tools/costumes.mjs` |
 | `backup` | no | `{ "keys": [...] }` only these, `{ "skip": [...] }` never these | `Kit.backup` |
 | `sound` | no | `{ jingle: { notes, tempo, wave }, timbre, transpose }`: the mascot's jingle and the timbre of the app's sounds (section 14) | `Kit.sound` |
+| `share` | no | `{ "invite": "made" }`: the line sent with a share card. `play` (default, "Play it too on…", for a game), `made` ("Made with…", for an app that is not a game), `none`, or `{ es, ca, en }` with `{name}` and `{url}` (1.3.1) | `Kit.share` |
 | `accept` | no | `{ "<audit check id>": "why, in one line" }`: a known difference from this page, accepted on purpose (storage keys that would need a migration, a hub's mascot inside its shared file) | `scripts/audit.mjs`: that check reports ACCEPTED with the reason, not FAIL |
 
 Generated places carry markers, `<!-- app.json: generated … -->` … `<!-- /app.json -->`: the head tags (theme-color, title, description, og and

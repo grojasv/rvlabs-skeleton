@@ -2,7 +2,8 @@
  * app's own timbre, and the mascot's jingle: a 1 to 2 second motif that is part of the character, like its colours and its voice.
  * Works alone (it needs no other kit file) and with the kit (app.json, the voice).
  *   <script src="kit/sound.js"></script>
- *   Kit.sound.start({ muted, context, destination, volume = 0.6, vibrate = true, overSpeech = false, onPlay, jingle, timbre, transpose })
+ *   Kit.sound.start({ muted, context, destination, volume = 0.6, vibrate = true, overSpeech = false, overlap = 'replace', onPlay,
+ *                     jingle, timbre, transpose, transposeJingle })
  *       muted():      the app's mute (the app owns it). Checked on every play: nothing sounds or vibrates while it says true.
  *       context:      an AudioContext of the app's (or a function that returns one), to share it with the app's own sounds or music.
  *                     Default: the kit makes its own on the first tap.
@@ -10,10 +11,12 @@
  *       vibrate:      true: vibrate with the sound (never while muted); false: never; a function: the app's own vibration setting,
  *                     asked on every play, which then vibrates even while the sound is muted (the app asked for it separately).
  *       overSpeech:   false: a sound asked for while Kit.speech says a line is skipped (it never talks over the voice).
+ *       overlap:      'replace' (1.3.1): a kit sound asked for while a different kit sound plays takes over, and the older one fades
+ *                     out in 60 ms (an error, then a tap on the mascot: the jingle alone). 'mix': both sound at once, as in 1.3.0.
  *       onPlay(name, ms): a sound starts and lasts ms: the moment to duck the app's music.
- *       jingle, timbre, transpose: override app.json "sound" (below).
- *   Kit.sound.play(name, { overSpeech, vibrate, again, gain }) → ms, how long it lasts (0 when nothing plays). Returns at once, never throws.
- *       A sound that is still playing is not started again on top of itself unless `again` (it returns the ms it has left).
+ *       jingle, timbre, transpose, transposeJingle: override app.json "sound" (below).
+ *   Kit.sound.play(name, { overSpeech, vibrate, again, gain, overlap }) → ms, how long it lasts (0 when nothing plays). Returns at
+ *       once, never throws. A sound that is still playing is not started again on top of itself unless `again` (it returns the ms it has left).
  *   Kit.sound.lead(name, then, opts)   plays it, then calls then() when it is over (at once when nothing played): a jingle before a line.
  *   Kit.sound.left()                   ms until every kit sound now playing is over (0 when quiet): the voice waits that long.
  *   Kit.sound.vibrate(name | pattern)  only the vibration (navigator.vibrate; a no-op where there is none, like an iPhone)
@@ -31,8 +34,10 @@
  *   "sound": {
  *     "jingle": { "notes": "G4:0.5 C5:0.5 E5:0.5 G5 E5:0.5 C6:2", "tempo": 200, "wave": "triangle" },
  *     "timbre": "glass",               a name from TIMBRES, or { "base": "glass", "wave", "attack", "release", "partials", "filter", "gain" }
- *     "transpose": 0                   semitones for the whole palette, so the shared sounds sit in the jingle's key
- *   }
+ *     "transpose": 0,                  semitones for the shared sounds (success, error, notice, pop and the fanfare that opens win),
+ *                                      so they sit in the jingle's key. NOT the jingle: it plays as written, and so does the end of win.
+ *     "transposeJingle": false         true (1.3.1): transpose moves the jingle too. Off by default: apps wrote their jingles in their
+ *   }                                  own key around that (laboratorio-mellis's is in D, with transpose 2 for the rest).
  *   notes: a string (or a list) of tokens: a note with its octave (C5, F#4, Bb3), a chord (C5+E5+G5), or a rest (r), each with
  *   ":beats" when it is not one beat (":2", ":0.5", ":1/2"). tempo: beats per minute (40 to 400, default 180). wave: sine, triangle,
  *   square or sawtooth (default the timbre's). The whole motif lasts 0.3 to 2.5 seconds.
@@ -114,7 +119,7 @@
     if (s == null) return [];
     if (typeof s !== 'object' || Array.isArray(s)) return ['sound must be an object: { jingle, timbre, transpose }'];
     const out = [];
-    for (const k of Object.keys(s)) if (!['jingle', 'timbre', 'transpose', 'vibrate', '$comment'].includes(k)) out.push(`sound: unknown field ${k}`);
+    for (const k of Object.keys(s)) if (!['jingle', 'timbre', 'transpose', 'transposeJingle', 'vibrate', '$comment'].includes(k)) out.push(`sound: unknown field ${k}`);
     if (s.timbre != null) {
       const t = timbre(s.timbre);
       if (!t) out.push(`sound.timbre: ${JSON.stringify(s.timbre)} is not one of ${Object.keys(TIMBRES).join(', ')} (or { base, … })`);
@@ -122,6 +127,7 @@
     }
     if (s.transpose != null && !(Number.isInteger(s.transpose) && Math.abs(s.transpose) <= 12)) out.push('sound.transpose: whole semitones, -12 to 12');
     if (s.vibrate != null && typeof s.vibrate !== 'boolean') out.push('sound.vibrate: true or false');
+    if (s.transposeJingle != null && typeof s.transposeJingle !== 'boolean') out.push('sound.transposeJingle: true or false');
     if (s.jingle != null) {
       const p = parse(s.jingle);
       out.push(...p.problems.map((x) => `sound.jingle: ${x}`));
@@ -139,7 +145,12 @@
     s = s || {};
     const tr = s.transpose || 0;
     const evs = (list) => list.map((e) => Object.assign({}, e, { f: e.f.map((x) => shift(x, tr)), f2: e.f2 && shift(e.f2, tr) }));
-    const jingle = () => { const p = parse(s.jingle || DEFAULT_JINGLE); return p.problems.length ? parse(DEFAULT_JINGLE) : p; };
+    // The jingle is played as written: transpose moves the shared sounds only (apps wrote their jingles in their own key around
+    // that), unless app.json says "transposeJingle": true (1.3.1), which moves the jingle, and so the end of win, too.
+    const jingle = () => {
+      const p = parse(s.jingle || DEFAULT_JINGLE), j = p.problems.length ? parse(DEFAULT_JINGLE) : p;
+      return s.transposeJingle === true && tr ? Object.assign({}, j, { events: evs(j.events) }) : j;
+    };
     let events;
     switch (name) {
       case 'success': events = evs([{ at: 0, d: 0.09, f: [n('G5')] }, { at: 0.09, d: 0.2, f: [n('C6')] }]); break;
@@ -179,14 +190,15 @@
   }
 
   // ---------- the page ----------
-  const o = { volume: 0.6, vibrate: true, overSpeech: false };
+  const o = { volume: 0.6, vibrate: true, overSpeech: false, overlap: 'replace' };
   let cfg = {}, ctx = null, out = null, gestured = false, started = false;
   const until = {}; // name → when it ends (context time), so a sound never starts on top of itself
+  const buses = {}; // name → the GainNode its notes play through, so a newer sound can fade it out
   const fn = (x) => (typeof x === 'function' ? x() : x);
   const nav = () => root.navigator || {};
   const muted = () => { try { return !!(o.muted && o.muted()); } catch (e) { return false; } };
   const talking = () => !!(Kit.speech && Kit.speech.talking);
-  const sound = () => Object.assign({}, cfg, ['jingle', 'timbre', 'transpose'].reduce((a, k) => (o[k] != null ? Object.assign(a, { [k]: o[k] }) : a), {}));
+  const sound = () => Object.assign({}, cfg, ['jingle', 'timbre', 'transpose', 'transposeJingle'].reduce((a, k) => (o[k] != null ? Object.assign(a, { [k]: o[k] }) : a), {}));
 
   function audio() {
     if (ctx) return ctx;
@@ -210,7 +222,7 @@
   }
 
   // One note: a main oscillator and its partials, an envelope, an optional low-pass.
-  function voice(c, e, t, at, g) {
+  function voice(c, e, t, at, g, bus) {
     const s = c.currentTime + 0.02 + at;
     const amp = c.createGain();
     const peak = Math.max(0.0002, 0.16 * (t.gain || 1) * (e.g == null ? 1 : e.g) * g / Math.max(1, e.f.length * 0.75));
@@ -221,7 +233,7 @@
     amp.gain.exponentialRampToValueAtTime(0.0001, end);
     let into = amp;
     if (t.filter && !e.plain) { const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = t.filter; lp.connect(amp); into = lp; }
-    amp.connect(out);
+    amp.connect(bus || out);
     const parts = e.plain ? [[1, 1]] : [[1, 1]].concat(t.partials || []);
     for (const f of e.f) {
       for (const [mul, pg] of parts) {
@@ -268,8 +280,20 @@
       if (!p.events.length) return 0;
       const t = timbre(s.timbre) || TIMBRES.soft;
       const g = opts.gain == null ? 1 : Math.max(0, Number(opts.gain) || 0);
-      for (const e of p.events) voice(c, e, t, e.at, g);
+      // Two different kit sounds never pile up (1.3.1): by default the newer one takes over and the older fades out in 60 ms
+      // (an error, then a tap on the mascot: the jingle, not both at once). overlap: 'mix' (start() or per play) lets them sound together.
+      if ((opts.overlap || o.overlap) !== 'mix') {
+        for (const k of Object.keys(until)) {
+          if (k === name || !(until[k] > c.currentTime)) continue;
+          try { const bg = buses[k].gain; bg.cancelScheduledValues(c.currentTime); bg.setValueAtTime(bg.value, c.currentTime); bg.linearRampToValueAtTime(0, c.currentTime + 0.06); } catch (e) { /* already gone */ }
+          delete until[k]; delete buses[k];
+        }
+      }
+      const bus = c.createGain();
+      bus.connect(out);
+      for (const e of p.events) voice(c, e, t, e.at, g, bus);
       until[name] = c.currentTime + 0.02 + p.length;
+      buses[name] = bus;
       if (vib) vibrate(name, s);
       const ms = Math.round(p.length * 1000) + 20;
       if (o.onPlay) { try { o.onPlay(name, ms); } catch (e) { /* the app's own error */ } }
@@ -292,6 +316,7 @@
   function stop() {
     try {
       for (const k of Object.keys(until)) delete until[k];
+      for (const k of Object.keys(buses)) delete buses[k];
       if (!ctx || !out) return;
       out.disconnect();
       out = ctx.createGain();

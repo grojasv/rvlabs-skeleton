@@ -39,6 +39,7 @@
     shText: { es: 'Se ha compartido el texto con el enlace.', ca: 'S’ha compartit el text amb l’enllaç.', en: 'The text and link were shared.' },
     shFail: { es: 'No se ha podido compartir. Prueba con Guardar imagen.', ca: 'No s’ha pogut compartir. Prova amb Desa la imatge.', en: 'It could not be shared. Try Save image.' },
     shPlay: { es: 'Juega tú también en {name}: {url}', ca: 'Juga-hi tu també a {name}: {url}', en: 'Play it too on {name}: {url}' },
+    shMade: { es: 'Hecho con {name}: {url}', ca: 'Fet amb {name}: {url}', en: 'Made with {name}: {url}' },
     shAlt: { es: 'La imagen que se va a compartir', ca: 'La imatge que es compartirà', en: 'The image to be shared' },
   });
   const SIZES = { portrait: [1080, 1350], square: [1080, 1080], story: [1080, 1920] };
@@ -46,12 +47,32 @@
   const txt = (v) => (v == null || v === '' ? '' : typeof v === 'object' ? t(v) : String(v));
 
   // ---------- pure: wrapping and fitting ----------
+  // A separator standing between two words ("Ana · Bea", "6-4 • 6-3", "Palma → Fez", "A - B"): a line never starts or ends on one.
+  const SEP = /^(?:[·•∙‧|/→←↔⇄–—-]|--)$/;
+  // The words of a paragraph, each separator glued to the words around it ("Echeverría • Fernanda" breaks as one piece).
+  function chunks(para) {
+    const words = para.split(/\s+/).filter(Boolean), out = [];
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      if (SEP.test(w) && out.length) { out[out.length - 1].push(w); if (i + 1 < words.length) out[out.length - 1].push(words[++i]); continue; }
+      if (SEP.test(w) && i + 1 < words.length) { out.push([w, words[++i]]); continue; } // one at the very start sticks to the next word
+      out.push([w]);
+    }
+    return out;
+  }
   // The lines `text` takes at most `max` wide. A word longer than a line is split between letters: nothing is ever cut.
+  // A separator stays between its words; only when the words around it do not fit one line together does it break as before.
   function wrap(measure, text, max) {
     const out = [];
     for (const para of String(text == null ? '' : text).split('\n')) {
+      const words = [];
+      for (const c of chunks(para)) {
+        const joined = c.join(' ');
+        if (c.length === 1 || measure(joined) <= max) words.push(joined);
+        else words.push(...c); // too long for any line: its words wrap on their own
+      }
       let line = '';
-      for (const word of para.split(/\s+/).filter(Boolean)) {
+      for (const word of words) {
         const joined = line ? `${line} ${word}` : word;
         if (measure(joined) <= max) { line = joined; continue; }
         if (line) out.push(line);
@@ -67,17 +88,22 @@
     }
     return out;
   }
-  const P = { // per size: the mascot's share of the height (tried from big to small) and the footer band's
-    portrait: { m: [0.34, 0.29, 0.24, 0.19, 0.15, 0.12], band: 0.1 },
-    square: { m: [0.3, 0.25, 0.2, 0.16, 0.12, 0.1], band: 0.12 },
-    story: { m: [0.32, 0.27, 0.22, 0.18, 0.14, 0.11], band: 0.075 },
+  // Per size: the mascot's share of the height (tried from big to small) and the footer band's. Since 1.3.1 the mascot is
+  // measured to its drawing (no empty margin of its own SVG around it), so these are the drawing's height, not a padded box's.
+  const P = {
+    portrait: { m: [0.36, 0.32, 0.28, 0.24, 0.2, 0.16, 0.13, 0.1], band: 0.1 },
+    square: { m: [0.33, 0.29, 0.25, 0.21, 0.17, 0.14, 0.11, 0.09], band: 0.12 },
+    story: { m: [0.34, 0.3, 0.26, 0.22, 0.18, 0.15, 0.12, 0.1], band: 0.075 },
   };
-  // measure(text, px, weight) → width. spec: { title, value, label, lines, mascot (bool), name, url }.
+  const floor1 = (x) => Math.floor(x * 10) / 10; // sizes are drawn at 0.1 px: never round one up past what was measured
+  // measure(text, px, weight) → width. spec: { title, value, label, lines, mascot (bool, or the drawing's width / height), name, url }.
   // → { k, fits, mascot: { x, y, w, h } | null, blocks: [{ kind, size, weight, lines: [{ text, x, y }] }], band: { y, h, name, url } }
   function layout(measure, spec, W, H) {
     const shape = W === H ? 'square' : H / W > 1.6 ? 'story' : 'portrait';
     const p = P[shape];
     const pad = Math.round(W * 0.07), inner = W - 2 * pad;
+    const aspect = typeof spec.mascot === 'number' && spec.mascot > 0 ? spec.mascot : 1;
+    const maxMascotW = inner * 0.92;
     const bandH = Math.round(H * p.band);
     const top = pad, bottom = H - bandH - Math.round(pad * 0.6);
     const lines = (spec.lines || []).map(txt).filter(Boolean);
@@ -89,11 +115,16 @@
     ].filter(Boolean);
     function blocksAt(k) {
       return want.map((b) => {
-        let size = b.size * k;
+        let size = floor1(b.size * k);
         let ls;
-        if (b.kind === 'value') { // one line when it can: shrink it to the width first, down to the headline's size
+        if (b.kind === 'value') { // one line when it can: shrink it to the width first (with a margin), down to the headline's size
+          const min = 0.074 * W * k;
           const w = measure(b.text, size, b.weight);
-          if (w > inner) size = Math.max(0.074 * W * k, (size * inner) / w);
+          if (w > inner) {
+            size = Math.max(min, floor1((size * inner * 0.985) / w));
+            // Type does not scale exactly: check at the size it will be drawn and step down until it really fits.
+            for (let i = 0; i < 12 && size > min && measure(b.text, size, b.weight) > inner; i++) size = Math.max(min, floor1(size * 0.985));
+          }
         }
         ls = wrap((s) => measure(s, size, b.weight), b.text, inner);
         return { kind: b.kind, size, weight: b.weight, lh: b.lh, ls, h: ls.length * size * b.lh };
@@ -101,34 +132,42 @@
     }
     const gapFor = (a, b, k) => (b.kind === 'label' ? 0.004 * H : a.kind === 'line' && b.kind === 'line' ? 0.006 * H : 0.028 * H) * Math.max(0.4, k);
     let best = null;
-    // First the mascot gives up some room (down to its middle size) while the type shrinks a little; only then does everything shrink.
+    // The mascot and the type share the room: first the type shrinks a little while the mascot stays big, then both give up some,
+    // and only then does everything shrink as far as it must.
     const shares = spec.mascot ? p.m : [0];
-    const tries = [];
-    for (let k = 1; k > 0.6; k *= 0.92) tries.push([k, shares.slice(0, 4)]);
-    for (let k = 1; k > 0.04; k *= 0.92) tries.push([k, shares]);
-    for (const [k, list] of tries) {
-      if (best) break;
-      for (const share of list) {
-        const bs = blocksAt(k);
-        const mh = Math.round(H * share);
-        let total = mh;
-        bs.forEach((b, i) => { total += b.h + (i ? gapFor(bs[i - 1], b, k) : mh ? 0.03 * H * Math.max(0.5, k) : 0); });
-        if (total <= bottom - top) { best = { k, share, bs, mh, total }; break; }
+    // The drawing's height for a share: as tall as the share says, unless that makes it wider than the card allows.
+    const mascotH = (share) => Math.round(Math.min(H * share, maxMascotW / aspect));
+    // For each type size, the biggest mascot that fits with it; of those, the one that keeps both the type (near full size) and
+    // the mascot (near its middle size) biggest. A card with little text keeps the full type and the biggest mascot.
+    const target = spec.mascot ? p.m[2] : 1;
+    for (let k = 1; k > 0.04; k *= 0.96) {
+      const bs = blocksAt(k);
+      let text = 0;
+      bs.forEach((b, i) => { text += b.h + (i ? gapFor(bs[i - 1], b, k) : 0); });
+      for (const share of shares) {
+        const mh = mascotH(share), total = text + mh + (mh && bs.length ? 0.03 * H * Math.max(0.5, k) : 0);
+        if (total > bottom - top) continue;
+        const score = 1.5 * Math.min(1, k / 0.9) - 2 * Math.max(0, 0.7 - k) + (spec.mascot ? Math.min(1, share / target) : 1) + 0.02 * k + 0.02 * share;
+        if (!best || score > best.score + 1e-9) best = { k, share, bs, mh, total, score };
+        break;
       }
+      if (best && best.score >= 2.5) break; // nothing bigger to find at a smaller type size
+      if (best && k < best.k * 0.7) break;
     }
     if (!best) { const bs = blocksAt(0.04); best = { k: 0.04, share: 0, bs, mh: 0, total: bs.reduce((s, b) => s + b.h, 0) }; }
     const { k, bs, mh, total } = best;
     let y = top + Math.max(0, (bottom - top - total) / 2);
-    const mascot = mh ? { x: Math.round((W - mh) / 2), y: Math.round(y), w: mh, h: mh } : null;
+    const mw = Math.round(mh * aspect);
+    const mascot = mh ? { x: Math.round((W - mw) / 2), y: Math.round(y), w: mw, h: mh } : null;
     y += mh;
     const blocks = bs.map((b, i) => {
       y += i ? gapFor(bs[i - 1], b, k) : mh ? 0.03 * H * Math.max(0.5, k) : 0;
-      const out = { kind: b.kind, size: Math.round(b.size * 10) / 10, weight: b.weight, lines: b.ls.map((text, j) => ({ text, x: W / 2, y: Math.round(y + (j + 0.5) * b.size * b.lh) })) };
+      const out = { kind: b.kind, size: b.size, weight: b.weight, lines: b.ls.map((text, j) => ({ text, x: W / 2, y: Math.round(y + (j + 0.5) * b.size * b.lh) })) };
       y += b.h;
       return out;
     });
     // The footer: the name over the address, each shrunk to the width when it has to be.
-    const fit = (s, size, weight) => { const w = measure(s, size, weight); return w > inner ? (size * inner) / w : size; };
+    const fit = (s, size, weight) => { const w = measure(s, size, weight); return w > inner ? floor1((size * inner * 0.985) / w) : size; };
     const nameSize = fit(spec.name || '', bandH * 0.34, 800), urlSize = fit(spec.url || '', bandH * 0.22, 600);
     const band = { y: H - bandH, h: bandH, name: { text: spec.name || '', size: nameSize, y: H - bandH + bandH * (spec.url ? 0.38 : 0.5) }, url: { text: spec.url || '', size: urlSize, y: H - bandH + bandH * 0.72 } };
     return { k: Math.round(k * 1000) / 1000, fits: best.k > 0.04, mascot, blocks, band, pad, inner };
@@ -139,16 +178,53 @@
   const lum = (h) => { const c = rgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const mix = (a, b, w) => `#${rgb(a).map((v, i) => Math.round(v * (1 - w) + rgb(b)[i] * w).toString(16).padStart(2, '0')).join('')}`;
+  // HSL, to make a colour lighter or darker without turning it grey.
+  const hsl = (h) => {
+    const [r, g, b] = rgb(h).map((v) => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const s = d / (1 - Math.abs(2 * l - 1));
+    const hue = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [hue * 60, s, l];
+  };
+  const fromHsl = (h, s, l) => {
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return `#${[r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('')}`;
+  };
+  const chroma = (h) => { const v = rgb(h); return Math.max(...v) - Math.min(...v); };
+  // The colour nearest in lightness to `h`, same hue, that reads on `bg` with at least `min` contrast (null when none does).
+  function readable(h, bg, min) {
+    if (contrast(h, bg) >= min) return h;
+    const [hue, s, l] = hsl(h), up = lum(bg) < 0.18;
+    for (let i = 1; i <= 40; i++) {
+      const c = fromHsl(hue, Math.min(1, s), Math.max(0, Math.min(1, l + (up ? 1 : -1) * i * 0.025)));
+      if (contrast(c, bg) >= min) return c;
+    }
+    return null;
+  }
+  // The card's colours from app.json colors, for a light or a dark card. `over` (the app's own) always wins, and what the kit
+  // works out is worked out against the background the card really has. Since 1.3.1 the headline and the big value always
+  // read: the headline at 7:1, the value at 3.2:1 at least (4.5:1 when the kit has to change its colour), whatever the colours.
   function palette(c, dark, over) {
     c = c || {};
+    over = over || {};
     const light = c.light || '#f4f4fb', deep = c.dark || '#14142b', theme = c.theme || '#0000a8';
-    const bg = dark ? deep : light;
-    const ink = dark ? (contrast(light, deep) > 7 ? light : '#ffffff') : (contrast(deep, light) > 7 ? deep : '#14142b');
-    // The big value: the main colour; on a dark card the app's bright link-preview ink when the main colour is too dark to read.
-    let accent = [theme, c.ogInk, c.og].find((x) => x && contrast(x, bg) >= 3.2 && contrast(x, bg) <= 19) || theme;
-    for (let i = 1; i <= 10 && contrast(accent, bg) < 3.2; i++) accent = mix(theme, dark ? '#ffffff' : '#000000', i * 0.1);
-    const band = c.og || theme, bandInk = c.ogInk || (contrast('#ffffff', band) >= 3 ? '#ffffff' : '#14142b');
-    return Object.assign({ bg, ink, accent, band, bandInk, muted: mix(ink, bg, 0.35), glow: dark ? mix(theme, '#ffffff', 0.15) : theme }, over || {});
+    const bg = over.bg || (dark ? deep : light);
+    const darkBg = lum(bg) < 0.18;
+    let ink = darkBg ? (contrast(light, bg) > 7 ? light : '#ffffff') : (contrast(deep, bg) > 7 ? deep : '#14142b');
+    if (contrast(ink, bg) < 7) ink = ['#ffffff', '#14142b', '#000000'].reduce((a, b) => (contrast(b, bg) > contrast(a, bg) ? b : a));
+    // The big value: the main colour; else the app's link-preview colours; else the most colourful of them, made lighter (on a
+    // dark card) or darker until it reads. Never a grey made by mixing a dark main colour with white.
+    const cands = [theme, c.ogInk, c.og, c.icon].filter((x) => x && /^#?[0-9a-f]{6}$/i.test(x));
+    let accent = cands.find((x) => contrast(x, bg) >= 3.2 && contrast(x, bg) <= 19);
+    if (!accent) {
+      const vivid = cands.slice().sort((a, b) => chroma(b) - chroma(a)).filter((x) => chroma(x) >= 40);
+      for (const x of vivid.length ? vivid : cands) { accent = readable(x, bg, 4.5); if (accent) break; }
+    }
+    if (!accent || contrast(accent, bg) < 3.2) accent = ink;
+    const band = over.band || c.og || theme, bandInk = c.ogInk || (contrast('#ffffff', band) >= 3 ? '#ffffff' : '#14142b');
+    const inkF = over.ink || ink;
+    return Object.assign({ bg, ink: inkF, accent, band, bandInk, muted: mix(inkF, bg, 0.35), glow: dark ? mix(theme, '#ffffff', 0.15) : theme }, over);
   }
 
   // ---------- drawing ----------
@@ -167,7 +243,8 @@
       return m ? String(m) : '';
     } catch (e) { return ''; }
   }
-  // The mascot's SVG as an image, dressed for today when the season module is on, with room around it for a hat or a prop.
+  // The mascot's SVG as an image, dressed for today when the season module is on, cropped to its drawing (since 1.3.1: the
+  // empty margin of the mascot's own viewBox no longer makes it small on the card). → { img, aspect: width / height } | null
   async function mascotImage(svgText, size, costume) {
     if (!svgText || !doc) return null;
     const holder = doc.createElement('div');
@@ -182,14 +259,28 @@
         try { Kit.season.dress(svg); roomTop = Kit.season.room(svg) || 0; } catch (e) { /* undressed, then */ }
       }
       const vb = svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width ? svg.viewBox.baseVal : null;
+      let box = null;
       if (vb) {
-        const side = svg.dataset.kitCostume ? 0.14 : 0.02, x = vb.x - vb.width * side, w = vb.width * (1 + 2 * side);
-        const y = vb.y - vb.height * (roomTop + 0.02), h = vb.height * (1 + roomTop + 0.04);
-        const s = Math.max(w, h);
-        svg.setAttribute('viewBox', `${x - (s - w) / 2} ${y - (s - h) / 2} ${s} ${s}`);
+        // The old box: the viewBox with room for a hat or a prop (what 1.3.0 drew, now only the limit of the crop).
+        const side = svg.dataset.kitCostume ? 0.14 : 0.02;
+        const lim = { x: vb.x - vb.width * side, y: vb.y - vb.height * (roomTop + 0.02), w: vb.width * (1 + 2 * side), h: vb.height * (1 + roomTop + 0.04) };
+        box = lim;
+        try {
+          const b = svg.getBBox(); // the drawing, in the viewBox's units, hat and all (strokes and glows are outside it: a margin)
+          if (b && b.width > 0 && b.height > 0) {
+            const m = Math.max(b.width, b.height) * 0.04;
+            const x0 = Math.max(lim.x, b.x - m), y0 = Math.max(lim.y, b.y - m);
+            const x1 = Math.min(lim.x + lim.w, b.x + b.width + m), y1 = Math.min(lim.y + lim.h, b.y + b.height + m);
+            if (x1 - x0 > vb.width * 0.15 && y1 - y0 > vb.height * 0.15) box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+          }
+        } catch (e) { /* not rendered: the old box */ }
+        svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`);
       }
-      svg.setAttribute('width', String(size));
-      svg.setAttribute('height', String(size));
+      const aspect = box ? Math.max(0.4, Math.min(2.5, box.w / box.h)) : 1;
+      if (box && Math.abs(aspect - box.w / box.h) > 1e-6) svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      const pw = Math.round(aspect >= 1 ? size : size * aspect), ph = Math.round(aspect >= 1 ? size / aspect : size);
+      svg.setAttribute('width', String(pw));
+      svg.setAttribute('height', String(ph));
       svg.style.cssText = '';
       if (!svg.getAttribute('xmlns')) svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.outerHTML)}`;
@@ -197,7 +288,7 @@
       img.decoding = 'async';
       img.src = src;
       await (img.decode ? img.decode() : new Promise((ok, no) => { img.onload = ok; img.onerror = no; }));
-      return img;
+      return { img, aspect };
     } catch (e) { return null; } finally { holder.remove(); }
   }
   const toBlob = (canvas) => new Promise((ok) => {
@@ -210,6 +301,31 @@
     if (set === 'dark' || set === 'light') return set === 'dark';
     return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
   };
+
+  // The line that goes with the image after the card's own words: 'play' (default: "Play it too on <name>: <url>", for a game),
+  // 'made' ("Made with <name>: <url>", for an app that is not a game), false or 'none' (no line), or the app's own words
+  // ({ es, ca, en } or text, with {name} and {url}). From the option `invite`, else app.json "share": { "invite" }.
+  function invite(how, name, url) {
+    if (how === false || how === 'none') return '';
+    if (how && typeof how === 'object') return t(how, { name, url });
+    if (typeof how === 'string' && how !== 'play' && how !== 'made') return how.replace(/\{name\}/g, name).replace(/\{url\}/g, url);
+    return t(how === 'made' ? 'shMade' : 'shPlay', { name, url });
+  }
+  // Where the quiet circles go: four places, each made smaller until it keeps clear of the text and the mascot (pure: for tests).
+  function decor(L, measure, W, H) {
+    const boxes = [];
+    for (const b of L.blocks) for (const l of b.lines) { const w = measure(l.text, b.size, b.weight); boxes.push([l.x - w / 2, l.y - b.size * 0.62, l.x + w / 2, l.y + b.size * 0.62]); }
+    if (L.mascot) boxes.push([L.mascot.x, L.mascot.y, L.mascot.x + L.mascot.w, L.mascot.y + L.mascot.h]);
+    boxes.push([0, L.band.y, W, H]);
+    const gap = W * 0.02, out = [];
+    const dist = (x, y, [x0, y0, x1, y1]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+    for (const [fx, fy, fs] of [[0.08, 0.1, 0.12], [0.93, 0.18, 0.08], [0.9, 0.62, 0.14], [0.06, 0.7, 0.07]]) {
+      const x = W * fx, y = H * fy;
+      const r = Math.min(W * fs, ...boxes.map((bx) => dist(x, y, bx) - gap));
+      if (r >= W * 0.03) out.push({ x, y, r });
+    }
+    return out;
+  }
 
   async function card(opts) {
     const o = opts || {};
@@ -229,10 +345,11 @@
     const font = (size, weight) => `${weight} ${Math.max(1, size).toFixed(1)}px ${family}`;
     const measure = (s, size, weight) => { g.font = font(size, weight); return g.measureText(s).width; };
     const svgText = mascotSvg(o, o.pose || 'cheer');
-    spec.mascot = !!svgText;
-    let L = layout(measure, spec, W, H);
-    const img = L.mascot ? await mascotImage(svgText, L.mascot.w * 2, o.costume) : null;
-    if (L.mascot && !img) { spec.mascot = false; L = layout(measure, spec, W, H); } // the mascot could not be drawn: the text takes the room
+    // The mascot first: its drawing's shape decides the room it takes (no mascot, or one that cannot be drawn: the text takes it).
+    const pic = svgText ? await mascotImage(svgText, Math.round(W * 0.9), o.costume) : null;
+    const img = pic && pic.img;
+    spec.mascot = pic ? pic.aspect : false;
+    const L = layout(measure, spec, W, H);
 
     // The background: the app's colour, a soft glow of its main colour behind the mascot, a few quiet circles.
     g.fillStyle = pal.bg; g.fillRect(0, 0, W, H);
@@ -240,8 +357,9 @@
     const glow = g.createRadialGradient(cx, cy, 0, cx, cy, r);
     glow.addColorStop(0, `${pal.glow}${dark ? '66' : '38'}`); glow.addColorStop(1, `${pal.glow}00`);
     g.fillStyle = glow; g.fillRect(0, 0, W, H);
-    g.fillStyle = `${pal.glow}${dark ? '30' : '14'}`;
-    for (const [x, y, s] of [[0.08, 0.1, 0.12], [0.93, 0.18, 0.08], [0.9, 0.62, 0.14], [0.06, 0.7, 0.07]]) { g.beginPath(); g.arc(W * x, H * y, W * s, 0, Math.PI * 2); g.fill(); }
+    // The circles stay clear of every line of text and of the mascot (since 1.3.1): each shrinks until it does, or is left out.
+    g.fillStyle = `${pal.glow}${dark ? '1c' : '12'}`;
+    for (const c of decor(L, measure, W, H)) { g.beginPath(); g.arc(c.x, c.y, c.r, 0, Math.PI * 2); g.fill(); }
     if (img && L.mascot) {
       // On a dark card the mascot's dark outline disappears: a light halo, as the apps give it (where canvas filters exist).
       if (dark && 'filter' in g) { const r2 = Math.max(2, Math.round(W * 0.003)); g.filter = `drop-shadow(0 0 ${r2}px ${pal.ink}) drop-shadow(0 0 ${r2}px ${pal.ink}99)`; }
@@ -265,7 +383,7 @@
     let file = null;
     try { file = new root.File([blob], fileName, { type: 'image/png' }); } catch (e) { /* an old browser: no File constructor */ }
     const head = [spec.title, [spec.value, spec.label].filter(Boolean).join(' ')].filter(Boolean).join(': ');
-    const text = txt(o.text) || [head, ...spec.lines.map(txt).filter(Boolean), link ? t('shPlay', { name, url: link }) : ''].filter(Boolean).join('\n');
+    const text = txt(o.text) || [head, ...spec.lines.map(txt).filter(Boolean), link ? invite(o.invite != null ? o.invite : app.share && app.share.invite, name, link) : ''].filter(Boolean).join('\n');
     return { blob, file, url: URL.createObjectURL(blob), width: W, height: H, text, title: spec.title || name, name: fileName, link, layout: L, canvas };
   }
 
@@ -320,6 +438,20 @@
     const c = x && x.blob ? x : await card(x);
     const frame = box.querySelector('.kit-sh-frame');
     frame.innerHTML = `<img class="kit-sh-img" src="${c.url}" width="${c.width}" height="${c.height}" alt="${Kit.esc(t('shAlt'))}">`;
+    // Both buttons always show, however tall the app makes them and whatever the text size: the image gives up the height
+    // (since 1.3.1). Measured once it has drawn, and again when the screen turns or the text size changes.
+    const img = frame.querySelector('.kit-sh-img');
+    const fitSheet = () => {
+      try {
+        if (!sheet.el.isConnected || !sheet.el.open) { root.removeEventListener('resize', fitSheet); return; }
+        img.style.maxHeight = '';
+        const bottom = sheet.el.getBoundingClientRect().bottom;
+        const acts = box.querySelector('.kit-sh-actions').getBoundingClientRect();
+        const pad = parseFloat(getComputedStyle(box).paddingBottom) || 0;
+        const over = acts.bottom + sheet.el.scrollTop + Math.min(pad, 12) - bottom;
+        if (over > 0.5) img.style.maxHeight = `${Math.max(64, Math.floor(img.getBoundingClientRect().height - over))}px`;
+      } catch (e) { /* no layout: nothing to fit */ }
+    };
     const shareBtn = box.querySelector('.kit-sh-share'), saveBtn = box.querySelector('.kit-sh-save');
     if (shareBtn) {
       shareBtn.disabled = false;
@@ -331,9 +463,13 @@
     }
     saveBtn.disabled = false;
     saveBtn.addEventListener('click', async () => { await save(c); say(c.copied ? 'shSaved' : 'shSavedOnly'); });
+    if (img.complete) fitSheet(); else img.addEventListener('load', fitSheet, { once: true });
+    if (root.requestAnimationFrame) root.requestAnimationFrame(fitSheet); // after the sheet's own layout settles
+    sheet.el.addEventListener('animationend', fitSheet);
+    root.addEventListener('resize', fitSheet);
     return { sheet, card: c };
   }
 
-  Kit.share = { card, open, send, save, copy, wrap, layout, palette, contrast, SIZES };
+  Kit.share = { card, open, send, save, copy, wrap, layout, palette, contrast, decor, invite, SIZES };
   if (typeof module === 'object' && module.exports) module.exports = Kit.share;
 })(typeof self !== 'undefined' ? self : this);

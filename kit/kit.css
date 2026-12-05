@@ -49,6 +49,16 @@
 .kit-sh-wait { margin: 0; color: var(--kit-muted, var(--muted, color-mix(in srgb, currentColor 70%, transparent))); }
 .kit-sh-actions { justify-content: center; }
 .kit-sh-msg { margin: 6px 0 0; text-align: center; font-weight: 700; }
+/* A phone on its side (640 × 360): the card on the left, the buttons beside it, so both stay on the screen (1.3.1; share.js
+ * also lowers the image's max-height when the app's buttons or the text size would still push them below the sheet). */
+@media (orientation: landscape) and (max-height: 500px) {
+  .kit-share .kit-sheet-body { display: grid; grid-template-columns: auto minmax(8rem, 1fr); grid-template-rows: auto auto 1fr; column-gap: 14px; align-items: start; }
+  .kit-share .kit-sh-hint { grid-column: 1 / -1; }
+  .kit-share .kit-sh-frame { grid-row: 2 / span 2; min-height: 0; }
+  .kit-share .kit-sh-img { max-height: calc(86dvh - 7.5rem); }
+  .kit-share .kit-sh-actions { flex-direction: column; align-items: stretch; margin-top: 0; }
+  .kit-share .kit-sh-msg { grid-column: 2; }
+}
 
 /* ---------- Your data (kit/backup.js) ---------- */
 .kit-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; }

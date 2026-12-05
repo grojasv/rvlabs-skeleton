@@ -307,6 +307,11 @@ Kit.sound.vibrate('success'); Kit.sound.stop(); Kit.sound.unlocked; Kit.sound.co
   sound first and say the line after it: `Kit.sound.lead(name, say)`, or wait `Kit.sound.left()` before speaking (the skeleton's `sound.js`).
 - **Not on top of itself.** A sound still playing is not started again (five quick taps play one jingle); `{ again: true }` forces it.
   `play()` then returns the ms it has left.
+- **One kit sound at a time** (1.3.1). A kit sound asked for while a *different* kit sound is still playing takes over: the older one
+  fades out in 60 ms and the newer one plays whole (an `error`, then a tap on the mascot: the jingle, not both on top of each other).
+  Nothing goes missing: the newer sound always plays and returns its full length, and `left()` is then the newer one's. To have two
+  sound together as in 1.3.0: `Kit.sound.start({ overlap: 'mix' })`, or `play(name, { overlap: 'mix' })` for one moment. The app's own
+  Web Audio is never touched.
 - **The iPhone's silent switch** silences Web Audio the way Safari decides. The kit never works around it (no silent `<audio>` trick).
 - **Vibration** (`navigator.vibrate`, Android; a no-op on iPhone and desktop) comes with the same moments, in a short pattern that
   follows the sound (a pulse per note of the jingle). `vibrate: true` (default): only with the sound, never while muted.
@@ -340,37 +345,43 @@ app's own effects for what they do best and use the kit's names for the moments 
   `wave` (optional): `sine`, `triangle`, `square` or `sawtooth`. The whole motif must last 0.3 to 2.5 s (1 to 2 s is the aim).
 - `timbre`: how every sound of the app is played. `soft`, `glass`, `bell`, `chime`, `pluck`, `wood`, `chip`, `brass`, `organ`, or
   `{ "base": "bell", "release": 1.2, "attack": 0.01, "partials": [[2, 0.3]], "filter": 2000, "gain": 0.8, "wave": "triangle" }`.
-- `transpose`: whole semitones (−12 to 12) for the palette, to put it in the jingle's key. `vibrate`: `false` turns vibration off.
+- `transpose`: whole semitones (−12 to 12) for the **shared sounds** (`success`, `error`, `notice`, `pop` and the fanfare that opens `win`), to
+  put them in the jingle's key. **It never moves the jingle**, nor the jingle at the end of `win`: a jingle plays exactly as written, and the
+  apps wrote theirs that way (laboratorio-mellis, economics-game and bitacora wrote theirs in D, with `transpose: 2` for the rest). So: write
+  the jingle in the key you want to hear, and use `transpose` to bring the palette (which is in C) to that key.
+- `transposeJingle` (1.3.1, optional, default `false`): `true` makes `transpose` move the jingle too (and the end of `win`), for an app that
+  writes its jingle in C and wants the whole identity shifted by one number. An app that has it off (every app so far) hears no change.
+- `vibrate`: `false` turns vibration off.
 - With no `sound`, the app gets a plain default jingle (`C5:0.5 E5:0.5 G5:0.5 C6:1.5`) in the `soft` timbre.
 
 #### One jingle per mascot
 Every mascot has its own jingle, chosen for its personality, like its voice ([SPEECH.md](SPEECH.md), "One voice per mascot"). A new app
 never keeps the skeleton's jingle: `scripts/new-app.mjs` writes a placeholder, and the audit's `jingle` check fails until the app has its
-own. Pip's is the skeleton's; the other seven are **suggestions**, starting points for each app to tune by ear (on the app's sounds page,
-or in the skeleton's: `#/sounds`). When an app settles on its jingle, update its row and its entry below.
+own. These are the jingles the apps shipped with kit 1.3.0 (each app's `app.json` `sound`); tune one by ear on the app's sounds page (or
+the skeleton's `#/sounds`), and when an app changes its jingle, update its row and its entry below.
 
-| App | Mascot | Character | Timbre |
+| App | Mascot | The jingle | Timbre |
 |---|---|---|---|
-| rvlabs-skeleton | Pip | bubbly and glassy: a flask fizzing up to a high note (the skeleton's own) | `glass` |
-| padel-score | Bolo | bouncy: a ball dropping and bouncing up an octave | `pluck` |
-| gym-coach | El Titán | a heavy fanfare: two low hits, a fifth, a held chord | `brass`, five semitones down |
-| heladero-loco | El Heladero | the ice-cream van's chime | `chime` |
-| laboratorio-mellis | the twins | playful and childlike: two voices in thirds, a xylophone | `wood`, two up |
-| economics-game | Duro | the quiz-show sting: a quick run up and a big chord | `organ` |
-| bitacora | Sello | calm, like a departure: a wide interval that settles | `soft`, triangle wave |
-| school-menu | Gus | the kitchen bell, cheerful: ding ding, then a little tune | `bell` |
+| rvlabs-skeleton | Pip | bubbly and glassy: a flask fizzing up to a high E | `glass` |
+| padel-score | Bolo | a ball bouncing faster and faster between C and G, then up to a high G | `pluck` |
+| gym-coach | El Titán | a heavy fanfare: two low hits, a fifth, a bluesy flat seventh and a held major chord | `brass`, palette five semitones down |
+| heladero-loco | El Heladero | the ice-cream van's chime, with a mad squeak on top at the end | `chime` |
+| laboratorio-mellis | the twins | two voices in thirds on a xylophone, climbing in D to an open chord | `wood`, palette two up (the jingle written in D) |
+| economics-game | Duro | a quiz-show sting: a quick run up D minor, a restless half step, then the D major chord | `organ`, palette two up (the jingle written in D) |
+| bitacora | Sello | a low knock like a stamp touching paper, then a calm rising fifth that settles on an open D–A chord | `soft`, triangle wave, palette two up |
+| school-menu | Gus | the kitchen bell: ding ding, then a quick run up to a high C, like an order called from the pass | `bell` |
 
 <!-- jingles -->
 ```json
 {
   "rvlabs-skeleton": { "timbre": "glass", "jingle": { "notes": "E5:0.5 G5:0.5 C6:0.5 B5:0.25 C6:0.25 E6:1.5", "tempo": 190 } },
-  "padel-score": { "timbre": "pluck", "jingle": { "notes": "C5:0.5 C6:0.5 G5:0.5 C6:0.5 E6:0.5 r:0.5 G6:1.5", "tempo": 220 } },
-  "gym-coach": { "timbre": "brass", "transpose": -5, "jingle": { "notes": "C4:0.5 C4:0.5 G4:1 C5+E5+G5:2.5", "tempo": 140 } },
-  "heladero-loco": { "timbre": "chime", "jingle": { "notes": "G5:0.5 E5:0.5 C5:0.5 E5:0.5 G5:0.5 C6:1 A5:0.5 G5:1.5", "tempo": 230 } },
-  "laboratorio-mellis": { "timbre": "wood", "transpose": 2, "jingle": { "notes": "C6:0.5 E6:0.5 D6:0.5 F6:0.5 E6+G6:0.5 r:0.5 C6+E6+C7:1.5", "tempo": 220 } },
-  "economics-game": { "timbre": "organ", "jingle": { "notes": "C5:0.25 E5:0.25 G5:0.25 C6:0.75 r:0.25 G5:0.25 C6+E6+G6:2", "tempo": 200 } },
-  "bitacora": { "timbre": "soft", "jingle": { "notes": "D5:0.75 A5:0.75 F#5:0.5 E5:0.5 A5:1.5", "tempo": 126, "wave": "triangle" } },
-  "school-menu": { "timbre": "bell", "jingle": { "notes": "E6:0.5 E6:0.5 r:0.5 C6:0.5 D6:0.5 G6:1.5", "tempo": 180 } }
+  "padel-score": { "timbre": "pluck", "jingle": { "notes": "C6:0.75 G5:0.5 C6:0.375 G5:0.25 C6:0.25 E6:0.25 G6:1.5", "tempo": 200 } },
+  "gym-coach": { "timbre": "brass", "transpose": -5, "jingle": { "notes": "C4:0.5 C4:0.5 G4:0.5 Bb4:0.5 C5+E5+G5:2", "tempo": 150 } },
+  "heladero-loco": { "timbre": "chime", "jingle": { "notes": "G5:0.5 E5:0.5 C5:0.5 E5:0.5 G5:0.5 C6:1 A5:0.5 G5:0.5 r:0.25 G6:0.75", "tempo": 230 } },
+  "laboratorio-mellis": { "timbre": "wood", "transpose": 2, "jingle": { "notes": "D5+F#5:0.5 E5+G5:0.5 F#5+A5:0.5 r:0.25 D5+F#5:0.25 F#5+A5:0.5 A5+D6+F#6:1.5", "tempo": 230 } },
+  "economics-game": { "timbre": "organ", "transpose": 2, "jingle": { "notes": "D5:0.25 F5:0.25 A5:0.25 D6:0.5 Bb5:0.25 A5:0.5 D5+F#5+A5+D6:2", "tempo": 200 } },
+  "bitacora": { "timbre": "soft", "transpose": 2, "jingle": { "notes": "D4:0.5 D5:0.5 A5:0.75 F#5:0.5 E5:0.5 D5+A5:1.5", "tempo": 140, "wave": "triangle" } },
+  "school-menu": { "timbre": "bell", "jingle": { "notes": "E6:0.5 E6:0.5 r:0.5 C6:0.25 D6:0.25 E6:0.25 G6:0.25 C7:1.5", "tempo": 184 } }
 }
 ```
 `scripts/test.mjs` checks this block: every one is valid, lasts 1 to 2 seconds, no two are the same, and Pip's is the one in the skeleton's `app.json`.
@@ -393,20 +404,38 @@ await Kit.share.save(card);               // download the PNG and copy the text
   and a `label` under it; up to four short `lines`; and a footer band in the app's link-preview colours (`colors.og`, `ogInk`) with the
   app's `name` and its address (`url`, without `https://`). Every text is plain or `{ es, ca, en }` (through `Kit.t`).
 - **Sizes:** `'portrait'` 1080 × 1350 (default, the best in a chat), `'square'` 1080 × 1080, `'story'` 1080 × 1920, or `[width, height]`.
-- **Never cut:** every piece wraps (a word too long for a line is split), the big value shrinks to one line first, and when it all does
-  not fit the mascot gets smaller, then the type, until it fits.
-- **Colours:** from `app.json` `colors`: the background is `light` (or `dark`), the text the other one, the value `theme` (made lighter or
-  darker until it reads). `theme: 'light' | 'dark'` forces one; the default follows the app (`<html data-theme>`, else the phone).
-  `colors: { bg, ink, accent, band, bandInk, glow }` overrides any of them.
+- **The mascot** is cropped to its drawing (hat and prop included) and drawn as big as the text allows: up to about a third of the card's
+  height, never wider than the text column. With a lot of text the type gives a little first, then both share what is left (1.3.1;
+  1.3.0 drew the SVG's whole viewBox, margins and all, so a wide or padded mascot came out small).
+- **Never cut:** every piece wraps (a word too long for a line is split), the big value shrinks to one line first (with a margin, and
+  checked at the size it is drawn, so `1.638.400 €` never drops its `€` to a line of its own), and when it all does not fit the mascot gets
+  smaller, then the type, until it fits.
+- **Separators stay between their words** (1.3.1): a line never starts or ends on `·`, `•`, `-`, `–`, `—`, `|`, `/` or `→` standing between
+  two words; the separator breaks together with the words around it. Only when those words together are wider than a line does it break
+  as before.
+- **Colours:** from `app.json` `colors`: the background is `light` (or `dark`), the text the other one, the value `theme`, else `ogInk`, else
+  `og`. When none of them reads on the card (a navy `theme` on a dark card), the kit takes the most colourful of them and makes it lighter
+  or darker, same hue, until it reads at 4.5:1 (1.3.1; 1.3.0 mixed the main colour with white, which turned a navy grey). The headline
+  always reads at 7:1. `theme: 'light' | 'dark'` forces one; the default follows the app (`<html data-theme>`, else the phone).
+  `colors: { bg, ink, accent, band, bandInk, glow }` overrides any of them, and what you pass is used as it is; what the kit works out is
+  worked out against your `bg`.
+- **Decoration:** a soft glow behind the mascot and up to four quiet circles, each made smaller until it keeps clear of every line of
+  text and of the mascot, or left out (1.3.1).
 - **Font:** the one the app's `<body>` uses (`font` to choose); the kit waits for `document.fonts.ready` and falls back to the system font.
-- **The text** that goes with the image: the headline and value, the lines, and "Play it too on <name>: <url>" in the app's language
-  (`text` replaces it). File name: `<id>-share.png` (`file`).
+- **The text** that goes with the image: the headline and value, the lines, and an invitation with the link in the app's language
+  (`text` replaces it all). The invitation (1.3.1): `invite: 'play'` "Play it too on <name>: <url>" (the default, for a game), `'made'`
+  "Made with <name>: <url>" (for an app that is not a game), `'none'`, or the app's own `{ es, ca, en }` with `{name}` and `{url}`. Set it
+  once for the app in `app.json` (`"share": { "invite": "made" }`) or per card. The strings are `shPlay` and `shMade`. File name:
+  `<id>-share.png` (`file`).
 - **Sending:** where the phone can share files (`navigator.canShare({ files })`), the share sheet gets the PNG and the text. Else, where it
   can share at all, the text and the link. Else the PNG is downloaded and the text copied. Phones allow sharing only from a tap and soon
   after it, so make the card first and send it from a second tap: that is why `open()` shows the preview ("this is what you send") with
   **Share** (only where `navigator.share` exists) and **Save image**. Nothing is uploaded anywhere: the card holds only what the app passed.
+- **The preview sheet always shows both buttons** at the floor (360 × 640 and 640 × 360, text up to 130 %), however tall the app's `.btn`
+  is (1.3.1): on a phone on its side the buttons sit beside the card, and the card's preview gives up height when it must. No app CSS needed.
 - Classes: `.kit-share` (the sheet), `.kit-sh-hint`, `.kit-sh-img`, `.kit-sh-share`, `.kit-sh-save`, `.kit-sh-msg`. Strings `sh*` (`Kit.strings`).
-- **Pure part, for tests:** `Kit.share.wrap(measure, text, max)`, `Kit.share.layout(measure, spec, width, height)`, `palette`, `contrast`, `SIZES`.
+- **Pure part, for tests:** `Kit.share.wrap(measure, text, max)`, `Kit.share.layout(measure, spec, width, height)`, `palette`, `contrast`,
+  `decor(layout, measure, width, height)` (where the circles go), `invite(how, name, url)`, `SIZES`.
 
 **Where a share card belongs:** at the end of something worth telling: a match won (padel-score: the score, the sets), a workout
 finished (gym-coach: the time, the sets), an ice cream rated (heladero-loco), a game or a trophy (laboratorio-mellis, economics-game: the
@@ -640,3 +669,33 @@ sheet fits at 360×640 (100 % and 130 %), 390×844 (160 %) and 640×360, light a
 
 Nothing to delete: 1.3 fixes no workaround. What an app must not do: attach sounds to buttons through the kit, play a sound before
 the first tap or while muted, or upload a card anywhere.
+
+## Upgrading from 1.3.0 to 1.3.1
+
+Backwards compatible, and installed by the kit-update workflow with nobody checking: an app that changes nothing keeps working, looks the
+same or better and sounds the same, except where 1.3.0 was the bug. What an app may notice right after the update:
+- **Share cards:** the mascot is bigger (cropped to its drawing) and the card is balanced; the big value never wraps by a fraction of a
+  pixel; a separator never starts or ends a line; the value and the headline always read on the card's background; the circles keep
+  clear of the text; the preview sheet always shows Share and Save, on a phone on its side too. An app test that checks "the mascot's
+  box is drawn" passes more easily (the box is the drawing now); `card.layout.mascot` may be taller than it is wide, or the other way.
+- **Sound:** two different kit sounds no longer pile up: the newer one takes over and the older fades in 60 ms (`overlap: 'mix'` keeps
+  1.3.0's behaviour). Every sound still plays and returns its length. `transpose` still never moves the jingle (now documented, with
+  `transposeJingle: true` as an opt-in).
+- **New, optional:** `app.json` `"share": { "invite": "made" }` (or the `invite` option) for an app that is not a game; `shMade`.
+- **The audit** (`scripts/audit.mjs`, not synced) finds a share card in any folder of the app (a hub's `families/` room too), written as
+  `Kit.share.card`, `window.Kit?.share?.open` or through an alias, and counts `Kit.sound` / `Kit.speech` as sound for the `mute` check.
+
+**Optional clean-ups.** None is needed: each workaround keeps working with 1.3.1. Remove one when you next touch that part of the app,
+check the card (or the sheet) light and dark, and release as usual.
+
+| App | The workaround | Why it can go | What to do |
+|---|---|---|---|
+| economics-game | The trailing hair space after the prize (``value: `${money(run.banked)}\u200a` `` in `games/quiz/quiz.js`). | The kit fits the big value with a margin and checks it at the size it is drawn. | `value: money(run.banked)`; the comment above it can go. Keeping it is harmless (it is measured, never drawn). |
+| padel-score | The card colours (`colors: { accent: dark ? '#ffcf24' : '#1f5fbf' }` in `fx.js`). | On a dark card the kit no longer greys the navy: it lights up the app's blue (`#4986e1`), and on a light card it uses the navy. | Keep it if the ball's yellow and the brighter blue are the look you want (explicit colours always win); delete it to take the kit's. |
+| padel-score | The short-screen preview rule (`@media (max-height: 480px) { .kit-share .kit-sh-img { max-height: calc(100dvh - 240px); } }` in `style.css`). | The kit's sheet keeps both buttons on the screen at 640 × 360 by itself (buttons beside the card, the preview shrinks when it must). | Delete the rule; the browser test's 640 × 360 sheet check must still pass. |
+| padel-score | The sets written with commas (`6-4, 3-6, 10-7`) only so a wrapped score never ended a line on a lone dot. | A separator never starts or ends a line now. | Keep the commas if you like them; the kit no longer needs them. |
+| laboratorio-mellis | The `accept` entry for `share-card` in `app.json` (the audit could not see `families/families.js`). | The audit reads every folder of the app now; it warns that the entry is stale. | Delete the `share-card` line from `accept`. |
+| laboratorio-mellis | The card's value colour (`colors: { accent: dark ? '#ff8cc6' : '#c2187a' }`), set because the pale `theme` was too light to read. | On a light card the kit now finds a readable pink by itself (from `og`). | Optional: keep it for the exact pinks, or delete it. |
+| bitacora | `Kit.strings({ shPlay: { es: 'Hecho con {name}: {url}', … } })` in `share.js`, which renamed the game invitation. | The kit has a neutral invitation for apps that are not games. | `app.json`: `"share": { "invite": "made" }`, and delete the `shPlay` override (same words). |
+| gym-coach, heladero-loco | Their own `shPlay` (`Entrena tú también con El Titán…`, `Hazte la tuya…`). | Not a workaround: the app's own words. | Keep them, or move them into `app.json` `"share": { "invite": { "es": "…{name}: {url}", "ca": "…", "en": "…" } }`. |
+| padel-score, laboratorio-mellis, school-menu, economics-game | Their own `text` for the card, written to avoid the default "headline: value" join or with their own link line. | Not a bug in the kit; the default join is unchanged. | Keep them. |

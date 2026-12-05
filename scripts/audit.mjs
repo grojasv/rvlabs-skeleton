@@ -57,8 +57,21 @@ const meta = (re) => html.match(re)?.[1];
 const KIT_MODULES = ['intro', 'update', 'install', 'i18n', 'news', 'footer', 'backup', 'season', 'secrets'];
 const gameDirs = ls('games', /^[^.]/).filter((d) => statSync(join(dir, d)).isDirectory());
 const pages = [html, ...gameDirs.map((d) => read(`${d}/index.html`))].join('\n');
-const kitCode = code + gameDirs.flatMap((d) => ls(d, /\.js$/)).map(read).join('\n');
-const kitLoaded = new Set([...pages.matchAll(/<script src="(?:\.\.\/|\.\/)*kit\/([\w-]+)\.js"/g)].map((m) => m[1]));
+// Every page and script of the app's own, in any folder (a hub's families/ or music/ room too), but not the kit, dependencies,
+// docs, recorded speech, icons or the tests and tools in scripts/.
+const SRC_SKIP = new Set([...SKIP_DIRS, 'scripts', 'test', 'tests']);
+const ownFiles = (function walk(d) {
+  return readdirSync(join(dir, d), { withFileTypes: true }).flatMap((e) => {
+    if (e.name.startsWith('.')) return [];
+    const p = d === '.' ? e.name : `${d}/${e.name}`;
+    if (e.isDirectory()) return SRC_SKIP.has(e.name) && d === '.' ? [] : walk(p);
+    return /\.(js|html)$/.test(e.name) && p !== 'sw.js' ? [p] : [];
+  });
+})('.');
+const ownPages = ownFiles.filter((f) => f.endsWith('.html')).map(read).join('\n');
+const ownCode = ownFiles.filter((f) => f.endsWith('.js')).map(read).join('\n') + [...ownPages.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
+const kitCode = [code, ...gameDirs.flatMap((d) => ls(d, /\.js$/)).map(read), ownCode].join('\n');
+const kitLoaded = new Set([...(pages + ownPages).matchAll(/<script src="(?:\.\.\/|\.\/)*kit\/([\w-]+)\.js"/g)].map((m) => m[1]));
 const introTag = html.match(/<script src="(?:\.\/)?kit\/intro\.js"[^>]*>/)?.[0] || '';
 const kitUses = (m) => kitLoaded.has(m) && (m === 'intro' ? /data-id="/.test(introTag) : new RegExp(`Kit\\.${m}\\b`).test(kitCode) || (m === 'install' && kitUses('footer'))); // the footer draws the install button
 // A check the kit answers when the app uses that module; the app's own code is checked otherwise.
@@ -269,8 +282,12 @@ check('languages', 'behaviour', 'ES, CA and EN with a switch', () => {
   return langs && ui ? PASS('three languages and a switch') : FAIL(`${langs ? '' : 'not all three languages '}${ui ? '' : 'no language switch'}`.trim());
 });
 check('mute', 'behaviour', 'one mute for sound and voice', () => {
-  if (!/speechSynthesis|AudioContext/.test(code)) return NA('no sound');
-  return /mute/i.test(code) ? PASS('present') : FAIL('sound with no mute');
+  const src = kitCode;
+  // Sound of its own (Web Audio, the browser's voice) or through the kit (Kit.sound, Kit.speech: plays and speaks behind the app's mute).
+  const own = /speechSynthesis|AudioContext/.test(src), viaKitSound = /\bKit\s*\??\.\s*(sound|speech)\b/.test(src);
+  if (!own && !viaKitSound) return NA('no sound');
+  const how = [own && 'its own', viaKitSound && 'Kit.sound / Kit.speech'].filter(Boolean).join(' and ');
+  return /mute/i.test(src) ? PASS(`present (${how})`) : FAIL(`sound (${how}) with no mute`);
 });
 check('install', 'behaviour', 'install button with help when the browser cannot prompt', () => {
   if (kitUses('install') || kitUses('footer')) return PASS('kit/install.js');
@@ -365,8 +382,18 @@ check('jingle', 'safe', 'the mascot has a jingle of its own (app.json sound.jing
   if (pip?.sound?.jingle && appJson.json.id !== pip.id && mine === notes(pip.sound.jingle)) return FAIL('Pip\'s jingle: a new app never keeps the skeleton\'s jingle');
   return PASS(`${KitSound.parse(s.jingle).length.toFixed(2)} s, ${s.timbre ? `timbre ${typeof s.timbre === 'string' ? s.timbre : 'custom'}` : 'the soft timbre'}`);
 });
+// Kit.share.open( / Kit.share.card( in any of the app's own files, with optional chaining (window.Kit?.share?.open) or through
+// an alias (const share = Kit.share; share.open(…)).
+const sharesCard = (src) => {
+  if (/\bKit\s*\??\.\s*share\s*\??\.\s*(open|card)\s*\??\.?\s*\(/.test(src)) return true;
+  if (/\{[^}]*\b(open|card)\b[^}]*\}\s*=\s*(?:window\s*\??\.\s*)?Kit\s*\??\.\s*share\b/.test(src)) return true; // const { open } = Kit.share
+  for (const m of src.matchAll(/(?:const|let|var)\s+([\w$]+)\s*=\s*(?:window\s*\??\.\s*)?Kit\s*\??\.\s*share\b(?!\s*\??\.)/g)) {
+    if (new RegExp(`(?<![\\w$.])${m[1].replace(/\$/g, '\\$')}\\s*\\??\\.\\s*(open|card)\\s*\\(`).test(src)) return true;
+  }
+  return false;
+};
 check('share-card', 'safe', 'at least one share card (Kit.share)', () => {
-  if (!/Kit\.share\.(open|card)\(/.test(kitCode)) return FAIL('no Kit.share.open or Kit.share.card: put one Share button where a result shows');
+  if (!sharesCard(kitCode)) return FAIL('no Kit.share.open or Kit.share.card: put one Share button where a result shows');
   return kitLoaded.has('share') ? PASS('Kit.share, kit/share.js loaded') : FAIL('Kit.share is called, but no page loads kit/share.js');
 });
 check('kit-update', 'safe', 'the kit updates itself (.github/workflows/kit-update.yml, the skeleton\'s)', () => {
