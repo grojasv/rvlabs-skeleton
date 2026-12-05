@@ -1,0 +1,28 @@
+# Runs on every push and pull request: the kit check (kit/ is an untouched copy, by its checksum manifest), then npm test
+# (data, app.json, unit tests and the real-browser tests in Google Chrome, headless). The same file in every RV Labs app.
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Kit check (kit/ matches kit/MANIFEST.json)
+        run: node kit/tools/check.mjs
+      - run: npm ci
+      - name: Google Chrome
+        run: google-chrome --version || npx playwright-core install --with-deps chrome
+      - run: npm test
