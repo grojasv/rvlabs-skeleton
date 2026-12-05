@@ -56,6 +56,10 @@ it to this table.
 | Bolo | padel-score | `es_ES-davefx-medium` | | 1.1 | a bouncy ball calling the score: lively |
 | El Titán | gym-coach | `es_ES-sharvard-medium` | 0 (male) | 0.95 | a luchador coach: heavier, commanding |
 | Sello | bitacora | `es_ES-sharvard-medium` | 1 (female) | 0.92 | an old travel journal: calm, unhurried |
+| El Heladero | heladero-loco | `es_ES-sharvard-medium` | 0 (male) | 1.15 | a mad ice cream scientist: quick, excited |
+| The twins | laboratorio-mellis | `es_ES-sharvard-medium` | 1 (female) | 1 | two girl hosts for small children: warm, clear |
+| Duro | economics-game | `es_ES-davefx-medium` | | 0.95 | a quiz-show host: measured, clear |
+| Gus | school-menu | `es_ES-sharvard-medium` | 0 (male) | 1.08 | a cheerful chef reading the menu: brisk |
 
 The Spanish Piper voices (all free, all run locally):
 
