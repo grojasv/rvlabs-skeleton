@@ -25,6 +25,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pages/builds" --jq '.[0:3][] | [.status, .commit, .created_at, .pusher.login] | @tsv'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$sha" --jq '.workflow_runs[] | [.name, .event, .status] | @tsv'
       - name: Can the token ask Pages for a build?
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '.status' || echo "POST pages/builds refused"
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '.status' || echo "POST pages/builds refused"
       - name: Can the token enable this workflow (the 60-day keepalive)?
-        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/probe.yml/enable" && echo "enable: ok" || echo "enable refused"
+        run: |
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/probe.yml/enable" && echo "enable ok" || echo "enable refused"
