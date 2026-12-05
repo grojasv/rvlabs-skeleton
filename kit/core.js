@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
   const Kit = (root.Kit = root.Kit || {});
-  Kit.VERSION = '1.0.0';
+  Kit.VERSION = '1.1.0';
 
   // ---------- where the app lives: this file is <base>kit/core.js ----------
   const me = typeof document !== 'undefined' && document.currentScript;

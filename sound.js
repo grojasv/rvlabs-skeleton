@@ -1,5 +1,5 @@
-/* RV Labs Skeleton sounds: soft synthesised effects (Web Audio, no files) and the mascot's voice (Web Speech).
- * One mute silences both. The AudioContext is created on the first tap, as browsers require.
+/* RV Labs Skeleton sounds: soft synthesised effects (Web Audio, no files) and the mascot's voice (kit/speech.js:
+ * recorded lines, and the phone's voice for the rest). One mute silences both. The AudioContext is created on the first tap, as browsers require.
  * Sound.play('pop'), Sound.speak(text, lang), Sound.muted, Sound.setMuted(true). */
 (function () {
   'use strict';
@@ -49,26 +49,13 @@
     oops() { tone({ f: 330, f2: 220, d: 0.18, g: 0.07, type: 'triangle' }); },
   };
 
-  const CODES = { es: 'es-ES', ca: 'ca-ES', en: 'en-GB' };
-  let talkTimer = 0;
-  function stopTalk() { clearTimeout(talkTimer); document.body.classList.remove('talking'); }
+  // The voice is the kit's (kit/speech.js): a recorded clip when the line has one, else the phone's best voice.
+  const Speech = window.Kit?.speech;
+  const talk = (on) => document.body.classList.toggle('talking', on);
+  Speech?.start({ id: KEY.slice(0, -'.mute'.length), onStart: () => talk(true), onEnd: () => talk(false) });
   function speak(text, lang) {
-    const synth = window.speechSynthesis;
-    if (muted || !synth || !text) return;
-    try {
-      synth.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      const voices = synth.getVoices();
-      const pick = (code) => voices.find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(code.slice(0, 2)));
-      const voice = pick(CODES[lang] || 'es-ES') || (lang === 'ca' ? pick('es-ES') : null); // no Catalan voice: Spanish reads it
-      if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = CODES[lang] || 'es-ES';
-      u.pitch = 1.3; u.rate = 1.05; u.volume = 0.9;
-      u.onend = u.onerror = stopTalk;
-      document.body.classList.add('talking');
-      clearTimeout(talkTimer);
-      talkTimer = setTimeout(stopTalk, 600 + text.length * 80); // onend is unreliable on some phones
-      synth.speak(u);
-    } catch { stopTalk(); }
+    if (muted || !text) return;
+    Speech?.say(text, { lang }).catch(() => talk(false));
   }
 
   window.Sound = {
@@ -77,7 +64,7 @@
     setMuted(v) {
       muted = !!v;
       try { localStorage.setItem(KEY, JSON.stringify(muted)); } catch { /* private mode */ }
-      if (muted) { try { window.speechSynthesis?.cancel(); } catch { /* no speech */ } stopTalk(); }
+      if (muted) Speech?.stop();
     },
     play(name) { try { Sfx[name]?.(); } catch { /* sound is optional */ } },
   };

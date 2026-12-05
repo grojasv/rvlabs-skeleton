@@ -14,7 +14,8 @@ The shared parts are the RV Labs kit in `kit/` (`docs/KIT.md`): the skeleton is 
 - Pure rules are UMD files with no DOM, tested in `scripts/test.mjs`: `mix.js`.
 - `fx.js`: effects only (intro, bursts, eyes). Never changes data; everything is skipped with `prefers-reduced-motion`. `?intro` forces the intro.
 - `mascot.js`: Pip as SVG (`Mascot.svg(pose)`, `Mascot.head(pose)`), UMD so the scripts reuse it.
-- `sound.js`: `Sound.play(name)` and `Sound.speak(text, lang)`. One mute for both.
+- `sound.js`: `Sound.play(name)` and `Sound.speak(text, lang)`. One mute for both. The voice is `kit/speech.js`: recorded clips in `speech/`
+  (`npm run speech` after changing a line), the phone's voice for the rest. See `docs/SPEECH.md`.
 - `data/lines.json`, `data/news.json`, `data/mixes.json`: all the content. Formats in `SPEC.md`.
 - `raw/`: private source material, if any. **Gitignored. Never commit or publish it.**
 

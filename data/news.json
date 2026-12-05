@@ -1,5 +1,16 @@
 [
   {
+    "id": 3,
+    "version": "0.3.0",
+    "date": "2026-12-05",
+    "emoji": "🎙️",
+    "text": {
+      "es": "Pip tiene voz nueva: sus frases suenan grabadas, también sin conexión.",
+      "ca": "En Pip té veu nova: les seves frases sonen gravades, també sense connexió.",
+      "en": "Pip has a new voice: the lines are recorded, and work offline too."
+    }
+  },
+  {
     "id": 2,
     "version": "0.2.0",
     "date": "2026-12-05",

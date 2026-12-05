@@ -64,8 +64,9 @@ What every app has:
 - **Languages:** ES, CA, EN. The saved choice, else the phone's language, else ES. `App.t('key')` or `App.t({ es, ca, en })`, with `{x}` placeholders.
 - **The mascot talks:** `App.say('key', vars)` picks a random line from `data/lines.json` (never the same twice in a row), shows it in the hub's
   bubble or in a toast with the mascot's head, and speaks it unless muted.
-- **Sound:** `sound.js`, Web Audio effects with no files and Web Speech for the voice. **One mute** for both, in the top bar.
-  <!-- voice: a link to docs/SPEECH.md (recorded lines) goes here once the voice lands in the skeleton -->
+- **Sound:** `sound.js`, Web Audio effects with no files. **One mute** for sound and voice, in the top bar.
+- **Voice:** `kit/speech.js`. Spanish lines are recorded (Piper, open source) and play as clips; anything else is read by the phone's
+  best voice, which the player can change under More. See [SPEECH.md](SPEECH.md).
 - **Install:** a button in the footer. Where the browser cannot prompt, it shows how to do it by hand (iPhone and other browsers).
 - **Footer:** `Name vX.Y.Z · What's new · More` and the quiet `RV Labs` link (`Kit.footer`). A red dot when there is news the player has not seen.
   **More** opens a sheet with the player's data (backup) and whatever else the app adds (`Kit.more.add`).

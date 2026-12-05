@@ -2,6 +2,16 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.3.0] - 2026-12-05
+### Added
+- **A recorded voice** (`kit/speech.js`, kit version 1.1.0, `docs/SPEECH.md`): Pip's Spanish lines are recordings made with Piper, an
+  open-source voice that runs on the computer (no account, no key). A line with no recording is read by the best voice the phone has,
+  ranked instead of taking the first one (which on Apple devices was a robotic voice), at a natural pitch. The player can choose that
+  voice under More. Clips are cached for offline use and kept across releases.
+- `npm run speech` records what is missing (`kit/tools/speech.mjs`); `.github/workflows/speech.yml` does it on GitHub when the lines
+  change and commits the clips. `npm test` checks that every line of a recorded language has its clip (`scripts/test-speech.mjs`).
+- Service worker cache `rvlabs-skeleton-0.3.0`.
+
 ## [0.2.0] - 2026-12-05
 ### Added
 - **The RV Labs kit** (`kit/`, kit version 1.0.0, `docs/KIT.md`): the shared parts as small plain scripts every app vendors and never edits.

@@ -1,0 +1,31 @@
+# Records the spoken lines again whenever they change, with the open-source Piper voice (kit/tools/speech.mjs, docs/SPEECH.md).
+# Nobody has to remember: edit data/lines.json, push, and the clips follow in a commit of their own.
+name: Record the voice
+on:
+  push:
+    branches: [main]
+    paths: ['data/**', 'speech/config.json', 'speech/phrases.mjs', 'kit/tools/speech.mjs']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: speech
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/rvlabs-speech, key: 'speech-models-${{ hashFiles(''speech/config.json'') }}' }
+      - run: node kit/tools/speech.mjs   # ffmpeg, the encoder, comes with the runner
+      - run: node kit/tools/speech.mjs --check
+      - name: Commit the new clips
+        run: |
+          git add speech
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Record the voice again: the lines changed"
+          git push

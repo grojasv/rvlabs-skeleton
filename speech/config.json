@@ -1,0 +1,7 @@
+{
+  "langs": ["es"],
+  "provider": "piper",
+  "voices": {
+    "es": { "voice": "es_ES-davefx-medium" }
+  }
+}

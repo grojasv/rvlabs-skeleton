@@ -1,0 +1,55 @@
+# The voice
+
+Every RV Labs app speaks through `kit/speech.js`. A line that has a **recording** plays it; every other text is read by the
+**best voice the phone has**. The app only ever calls `Kit.speech.say(text, { lang })` (the skeleton does it through `Sound.speak`).
+
+## How a line is said
+1. A line is said sentence by sentence. `speech/manifest.json` maps the key of each sentence (a hash of its exact text) to a clip.
+   When every sentence of the line has one, the clips play one after another; otherwise the phone reads the whole line, so a line
+   never mixes two voices. This is what lets a score built from parts ('Juegos tres dos. Quince cero.') be recorded: each
+   sentence once, not every combination.
+2. Otherwise the phone's own voice reads it. The voices are ranked: the exact locale first (`es-ES`), premium, natural and enhanced
+   voices over compact ones, and Apple's robotic voices (Eddy, Flo, Grandma…) last. The player can pick another one
+   (`Kit.speech.section(el)`, added to the More sheet when the app has one).
+3. A clip that cannot be fetched (offline and not yet cached) falls back to step 2, so a line is never lost.
+
+Clips are downloaded in the background after the app opens and kept in their own cache (`<repo>-speech`) across releases, so
+the recorded voice works offline. The service worker leaves that cache and those requests alone.
+
+## Recording the lines
+The default voice is **Piper**, an open-source voice that runs on the computer: no account, no key, no cost, and nothing is sent
+anywhere. Spanish is recorded first; Catalan and English use the phone's voice until they are added to `langs`.
+
+```bash
+npm run speech                               # records what is missing, removes what is stale
+npm run speech -- --dry                      # what it would record, and how many characters
+npm run speech -- --list                     # every line, its key, and whether it is recorded
+npm run speech -- --lang es,ca               # other languages than the config's
+npm run speech -- --force                    # everything again (after changing the voice)
+node kit/tools/speech.mjs --check            # part of npm test: no network
+```
+
+`.github/workflows/speech.yml` does the same on GitHub whenever the lines change, and commits the clips.
+
+- `speech/config.json`: `{ "langs": ["es"], "provider": "piper", "voices": { "es": { "voice": "es_ES-davefx-medium" } } }`.
+  `voice` is a Piper voice name (listen to them at https://rhasspy.github.io/piper-samples/); `speaker` picks one in a model
+  with several, `speed` is 1 by default. The model is downloaded once into `~/.cache/rvlabs-speech`.
+- Piper needs the dev dependency `sherpa-onnx-node` **1.x** (2.x dropped the phonemizer Piper needs) and an encoder:
+  `afconvert` (on every Mac) or `ffmpeg`.
+- Paid voices sound more natural: `"provider": "elevenlabs"` (`ELEVENLABS_API_KEY`, `voice` is a voice id, `--voices` lists
+  them) or `"openai"` (`OPENAI_API_KEY`; `style` is a spoken-style instruction). `--key-file <path>` reads the key from a file;
+  it never goes in the repo. With these, the texts of the lines are sent to the provider. `say` is the Mac's own voice, only to
+  try the pipeline.
+- `speech/phrases.mjs`: every text the app may say. `lines(vars)` is all of `data/lines.json`; a line with `{name}` is recorded
+  once per value given for `name`. A text built at run time with no values listed (a player's name) is read by the phone.
+- The clips (`speech/<lang>/<key>-<tag>.m4a`) and the manifest are committed. The tag is the recording voice: another voice
+  makes new files, and the phones fetch them.
+
+## Rules
+- The unit is the **sentence**: build spoken text from whole sentences joined by '. ', never from words glued inside a sentence
+  ('Juego' + ' rojo'), which cannot be recorded.
+- **Change a line, record again.** `npm test` fails while a recorded language has a sentence with no clip, a clip of a sentence
+  the app no longer says, or a stray file. On GitHub the speech workflow records it for you.
+- `Kit.speech.say(text, { onEnd })` calls onEnd once when the line is over, however it ended (an app that listens on the
+  microphone reopens it there).
+- The app checks its mute before speaking, and calls `Kit.speech.stop()` when the player mutes.

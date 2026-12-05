@@ -33,8 +33,11 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 | `tools/app-json.mjs` | Checks `app.json` and every place that repeats it; `--write` rewrites those places. |
 | `tools/costumes.mjs` | A contact sheet of the mascot in every costume and pose, light and dark, to tune the costume anchors. |
 
-Voice (recorded lines for the mascot: `kit/speech.js`, a `speech/` folder, a dev dependency and its own workflow) is added to an app
-separately, with its own guide. Nothing below needs it, and `sync.mjs` never touches an app's `speech/` folder.
+| `speech.js` | The voice: a recorded clip when the line has one, else the phone's best voice; a voice picker for More. Works alone. |
+| `tools/speech.mjs` | Records the app's lines with an open-source voice (Piper) into `speech/`; `--check` is part of `npm test`. |
+
+Recording the voice needs more than the sync: a `speech/` folder, the dev dependency `sherpa-onnx-node` 1.x and its own workflow.
+See [SPEECH.md](SPEECH.md). `sync.mjs` never touches an app's `speech/` folder.
 
 ## Loading order
 
