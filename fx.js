@@ -1,6 +1,6 @@
-// RV Labs Skeleton: effects. The intro, the mascot's small life (eyes that follow a tap, a blink), and bursts of
-// bubbles and stars for good moments. All optional: nothing here changes data, and everything is skipped with
-// prefers-reduced-motion (style.css also switches every animation off).
+// RV Labs Skeleton: effects. The intro (played through kit/intro.js), the mascot's small life (eyes that follow a tap, a blink),
+// bursts of bubbles and stars for good moments, and the kit's costumes and secrets. All optional: nothing here changes data,
+// and everything is skipped with prefers-reduced-motion (style.css also switches every animation off).
 (() => {
   const { t, esc, T, calm } = App;
   const play = (n) => window.Sound?.play(n);
@@ -10,35 +10,22 @@
   });
 
   // ---------- intro: once per app open, hub only, about 2 s ----------
-  // The <head> script already decided (it adds .intro to <html>, which hides the app). Pip drops in with a splash,
-  // the name pops in letter by letter, then the hub rises into place. A tap anywhere skips it.
+  // kit/intro.js in <head> already decided (it adds .intro to <html>, which hides the app) and plays the layer we give it:
+  // Pip drops in with a splash, the name pops in letter by letter, then the hub rises into place. A tap anywhere skips it.
   function intro() {
-    const root = document.documentElement;
-    if (!root.classList.contains('intro')) return;
     let k = 0;
     // Each word stays whole (a nowrap box), so a long name wraps between words, never inside one.
     const letters = (text) => text.split(' ').map((w) => `<span class="w">${[...w].map((c) => `<span style="--i:${k++}">${esc(c)}</span>`).join('')}</span>`).join(' ');
     const words = App.NAME.split(' '), last = words.pop(); // the last word stands out, as in the brand
-    const el = Object.assign(document.createElement('div'), { id: 'intro', className: 'intro-layer' });
-    el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = `<div class="intro-stage">
+    Kit.intro.play({
+      html: `<div class="intro-stage">
         <div class="intro-mascot">${App.mascot('cheer')}</div>
         <p class="intro-name">${letters(words.join(' '))} <b>${letters(last)}</b></p>
         <p class="intro-skip">${esc(t('skip'))}</p>
       </div>
-      ${Array.from({ length: 9 }, (_, i) => `<i class="intro-bubble" style="--x:${8 + i * 10.5}%;--d:${(0.15 + (i % 4) * 0.12).toFixed(2)}s;--s:${10 + (i % 3) * 7}px"></i>`).join('')}`;
-    document.body.append(el);
-    let gone = false;
-    const leave = (fast) => {
-      if (gone) return; gone = true;
-      el.classList.add(fast ? 'skip' : 'out');
-      root.classList.remove('intro');
-      document.body.classList.add('hub-in');
-      setTimeout(() => el.remove(), fast ? 160 : 360);
-      setTimeout(() => document.body.classList.remove('hub-in'), 900);
-    };
-    el.addEventListener('pointerdown', () => { play('pop'); leave(true); });
-    setTimeout(leave, 2000);
+      ${Array.from({ length: 9 }, (_, i) => `<i class="intro-bubble" style="--x:${8 + i * 10.5}%;--d:${(0.15 + (i % 4) * 0.12).toFixed(2)}s;--s:${10 + (i % 3) * 7}px"></i>`).join('')}`,
+      onSkip: () => play('pop'),
+    });
   }
 
   // ---------- bubbles and stars that burst from an element (a discovery, a reward) ----------
@@ -66,6 +53,10 @@
     clearTimeout(lookTimer);
     lookTimer = setTimeout(() => { g.style.transform = ''; }, 1500);
   });
+
+  // ---------- the kit's surprises: a costume for the season, and secrets (five quick taps on Pip, the Konami code) ----------
+  Kit.season.start(); // the costume's anchors are in app.json
+  Kit.secrets.start({ mascot: '#heroMascot', line: () => App.line('secret') });
 
   App.fx = { burst, intro };
   intro();

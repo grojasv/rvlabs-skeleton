@@ -1,5 +1,16 @@
 [
   {
+    "id": 2,
+    "version": "0.2.0",
+    "date": "2026-12-05",
+    "emoji": "🎩",
+    "text": {
+      "es": "Pip se disfraza en las fiestas. Y ahora puedes guardar una copia de tus descubrimientos en Más.",
+      "ca": "En Pip es disfressa per les festes. I ara pots desar una còpia dels teus descobriments a Més.",
+      "en": "Pip dresses up for the holidays. And you can now keep a copy of your discoveries under More."
+    }
+  },
+  {
     "id": 1,
     "version": "0.1.0",
     "date": "2026-12-05",

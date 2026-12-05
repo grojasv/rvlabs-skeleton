@@ -221,6 +221,94 @@ await test('shell: footer, What\'s new, mute, install help, mascot', {}, async (
   assert.notEqual(await page.locator('#bubble').innerText(), before, 'a tap on Pip gets a new line');
 });
 
+// ---------- the kit: costumes, backup, secrets ----------
+await test('costume: ?season= dresses Pip inside his own groups, follows a redraw, ?season=none leaves him bare', {}, async (page) => {
+  await hub(page, `${URL_}?season=christmas`);
+  await page.locator('#heroMascot svg[data-kit-costume="christmas"] .mascot-cork .kit-costume-christmas').waitFor({ state: 'attached' });
+  await page.locator('#heroMascot').click(); // Pip is drawn again with another pose: the costume comes back by itself
+  await page.waitForTimeout(50);
+  assert.equal(await page.locator('#heroMascot .kit-costume').count(), 1, 'one hat, also after a redraw');
+  await hub(page, `${URL_}?season=summer`);
+  await page.locator('#heroMascot .mascot-body > .kit-costume-summer').waitFor({ state: 'attached' });
+  await hub(page, `${URL_}?season=none`);
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.kit-costume').count(), 0, 'no costume when forced off');
+});
+for (const [width, height] of [[320, 568], [390, 844]]) for (const dark of [false, true]) {
+  await test('backup sheet fits', { width, height, dark }, async (page) => {
+    await hub(page);
+    await page.locator('.kit-more-btn').click();
+    await page.locator('.kit-bk-export').waitFor();
+    await fits(page, ['.kit-sheet', '.kit-sheet-head h2', '.kit-bk-hint', '.kit-bk-export', '.kit-bk-import'], 'More sheet');
+  });
+}
+await test('backup: export a file, change things, import it back: exactly restored; another app\'s file is refused', { setup: { found: ['sea', 'sun'], lang: 'en' } }, async (page) => {
+  await hub(page);
+  await page.locator('.kit-more-btn').click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.kit-bk-export').click()]);
+  assert.match(dl.suggestedFilename(), new RegExp(`^${ID}-\\d{4}-\\d{2}-\\d{2}\\.json$`));
+  const file = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+  assert.equal(file.app, ID);
+  assert.equal(file.version, VERSION);
+  assert.deepEqual(file.data.found, ['sea', 'sun']);
+  assert.ok(!('backupAt' in file.data), 'the kit\'s own note is not in the file');
+  assert.match(await page.locator('.kit-bk-last').innerText(), /Last copy/, 'the sheet says when');
+  await page.evaluate((id) => { localStorage.setItem(`${id}.found`, '["steam"]'); localStorage.setItem(`${id}.junk`, '1'); }, STORE);
+  const input = page.locator('.kit-bk-import input');
+  await input.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...file, app: 'padel-score' })) });
+  await page.locator('.kit-bk-msg').waitFor();
+  assert.match(await page.locator('.kit-bk-msg').innerText(), /another app \(padel-score\)/);
+  await input.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('not json') });
+  assert.match(await page.locator('.kit-bk-msg').innerText(), /not a RV Labs Skeleton copy/);
+  await input.setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await page.locator('.kit-bk-confirm').waitFor();
+  const facts = await page.locator('.kit-bk-facts').innerText();
+  assert.match(facts, /Discovered: 2 of 10/, 'the app describes what the file holds');
+  assert.match(facts, /In the copy: \d+ saved items/);
+  await page.locator('.kit-bk-no').click(); // cancel changes nothing
+  assert.equal(await stored(page, 'found').then((x) => x.join()), 'steam');
+  await input.setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  const reloaded = page.waitForEvent('load');
+  await page.locator('.kit-bk-yes').click();
+  await reloaded;
+  await page.locator('.hero').waitFor();
+  assert.deepEqual(await stored(page, 'found'), ['sea', 'sun'], 'restored');
+  assert.equal(await stored(page, 'junk'), null, 'what the copy did not have is gone');
+  assert.match(await page.locator('.lab-card').innerText(), /2 of 10/);
+});
+await test('secrets: five quick taps make Pip do something silly and say a secret line; the Konami code starts the party', {}, async (page) => {
+  await hub(page);
+  await page.locator('.langs [data-lang=en]').click();
+  for (let i = 0; i < 5; i++) await page.locator('#heroMascot').click();
+  await page.waitForFunction(() => /secret|dizzy/i.test(document.getElementById('bubble').textContent), null, { timeout: 2000 });
+  assert.ok(await page.evaluate(() => !!document.querySelector('#heroMascot.kit-spin, #heroMascot.kit-jump')), 'a silly move');
+  for (const k of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']) await page.keyboard.press(k);
+  await page.locator('.kit-party img').first().waitFor({ state: 'attached' });
+  assert.ok(await page.locator('.kit-party img').count() > 10, 'it rains Pips');
+  assert.equal(await page.locator('.kit-party').evaluate((e) => getComputedStyle(e).pointerEvents), 'none', 'the party never takes a tap');
+  await page.locator('.lab-card .btn').click(); // the app works under it
+  await page.locator('.elements').waitFor();
+});
+await test('secrets: a long press on the version starts the party; never while busy', {}, async (page) => {
+  await hub(page);
+  await page.evaluate(() => App.busy(true));
+  const v = await page.locator('.kit-ver-name').boundingBox();
+  await page.mouse.move(v.x + 5, v.y + 5); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
+  assert.equal(await page.locator('.kit-party').count(), 0, 'no party while busy');
+  await page.evaluate(() => App.busy(false));
+  await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
+  await page.locator('.kit-party').waitFor({ state: 'attached' });
+});
+await test('secrets: with reduced motion nothing moves, the line is still said, the party is a still row', { motion: 'reduce' }, async (page) => {
+  await hub(page);
+  for (let i = 0; i < 5; i++) await page.locator('#heroMascot').click();
+  await page.locator('#heroMascot.kit-glow').waitFor({ state: 'attached' });
+  assert.equal(await page.locator('#heroMascot.kit-spin, #heroMascot.kit-jump, .kit-confetti').count(), 0);
+  await page.evaluate(() => Kit.secrets.party());
+  await page.locator('.kit-party-calm').waitFor();
+  assert.equal(await page.locator('.kit-party-calm img').first().evaluate((e) => getComputedStyle(e).animationName), 'none');
+});
+
 // ---------- updates and offline (a real service worker) ----------
 await test('updates: no reload on first install, waits while busy, reloads once, works offline', { sw: true }, async (page, ctx) => {
   bumped = false;
@@ -229,7 +317,7 @@ await test('updates: no reload on first install, waits while busy, reloads once,
   await page.evaluate(() => { window.__same = 1; });
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => window.__same), 1, 'the first install does not reload the page');
-  const cache = await page.evaluate(() => caches.keys());
+  const cache = await page.evaluate(() => caches.keys().then((k) => k.filter((n) => !n.endsWith('-speech')))); // recorded voice clips live in their own cache, kept across releases
   assert.deepEqual(cache, [`${ID}-${VERSION}`], 'the cache is named after the version');
   bumped = true; // a new release is out
   await page.evaluate(() => { App.busy(true); document.dispatchEvent(new Event('visibilitychange')); }); // the app comes back to the screen
@@ -241,7 +329,7 @@ await test('updates: no reload on first install, waits while busy, reloads once,
   await reloaded;
   await page.locator('.hero').waitFor();
   assert.equal(await page.evaluate(() => window.__same), undefined, 'reloaded once the app was free');
-  assert.deepEqual(await page.evaluate(() => caches.keys()), [`${ID}-${VERSION}-next`], 'the old cache is gone');
+  assert.deepEqual(await page.evaluate(() => caches.keys().then((k) => k.filter((n) => !n.endsWith('-speech')))), [`${ID}-${VERSION}-next`], 'the old cache is gone');
   bumped = false;
   await ctx.setOffline(true);
   await page.reload();

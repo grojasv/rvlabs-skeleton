@@ -4,8 +4,9 @@
 // CACHE is named after the version (scripts/validate.mjs checks it). Each release changes this file, so the browser
 // installs the new worker, which takes over at once and deletes every older cache; app.js then reloads the page once.
 // SHELL lists every file the app needs offline (scripts/validate.mjs checks that each one exists).
-const CACHE = 'rvlabs-skeleton-0.1.0';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'fx.js', 'lab.js', 'mix.js', 'mascot.js', 'sound.js', 'manifest.webmanifest', 'CHANGELOG.md',
+const CACHE = 'rvlabs-skeleton-0.2.0';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'fx.js', 'lab.js', 'mix.js', 'mascot.js', 'sound.js', 'manifest.webmanifest', 'CHANGELOG.md', 'app.json',
+  'kit/core.js', 'kit/i18n.js', 'kit/intro.js', 'kit/update.js', 'kit/install.js', 'kit/news.js', 'kit/footer.js', 'kit/backup.js', 'kit/season.js', 'kit/secrets.js', 'kit/kit.css',
   'icons/icon.svg', 'icons/favicon-32.png', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
   'data/lines.json', 'data/news.json', 'data/mixes.json'];
 

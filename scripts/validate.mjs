@@ -78,7 +78,7 @@ if (!/^\d+\.\d+\.\d+$/.test(VERSION || '')) err(`app.js: VERSION ${VERSION} is n
 if (releases[0] !== VERSION) err(`app.js VERSION ${VERSION} != newest CHANGELOG.md entry ${releases[0]} (heading: ## [x.y.z] - YYYY-MM-DD)`);
 if (CACHE !== `${ID}-${VERSION}`) err(`sw.js CACHE ${CACHE} != ${ID}-${VERSION}`);
 if (json('package.json').name !== ID) err(`package.json name != app.js ID ${ID}`);
-if (!html.includes(`'${ID}.intro'`)) err(`index.html: the intro key must be '${ID}.intro'`);
+if (!html.includes(`<script src="kit/intro.js" data-id="${ID}">`)) err(`index.html: the intro must be decided by <script src="kit/intro.js" data-id="${ID}"> in <head>`);
 if (!read('sound.js').includes(`'${STORE}.mute'`)) err(`sound.js: the mute key must be '${STORE}.mute' (app.js STORE)`);
 
 // ---------- player-facing news ----------
@@ -95,7 +95,9 @@ news.forEach((n, i) => {
 // ---------- every { es: …, ca: …, en: … } in the scripts is complete ----------
 const STR = String.raw`('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|\x60(?:[^\x60\\]|\\.)*\x60)`;
 const full = new RegExp(String.raw`\{\s*es:\s*${STR},\s*ca:\s*${STR},\s*en:\s*${STR}\s*\}`, 'g');
-for (const f of readdirSync(root).filter((x) => x.endsWith('.js'))) {
+// The kit's own files (as its manifest lists them): their strings ship in all three languages too.
+const kitJs = Object.keys(json('kit/MANIFEST.json').files).filter((x) => x.endsWith('.js')).map((x) => `kit/${x}`);
+for (const f of [...readdirSync(root).filter((x) => x.endsWith('.js')), ...kitJs]) {
   const src = read(f);
   const opened = (src.match(/\{\s*es:/g) || []).length, complete = [...src.matchAll(full)];
   if (opened !== complete.length) err(`${f}: ${opened - complete.length} string(s) without all of es, ca, en (in that order)`);

@@ -2,6 +2,25 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.2.0] - 2026-12-05
+### Added
+- **The RV Labs kit** (`kit/`, kit version 1.0.0, `docs/KIT.md`): the shared parts as small plain scripts every app vendors and never edits.
+  The intro, updates, install, languages, What's new and the changelog, the footer, and three new ones below. The skeleton now runs on it.
+- **Backup:** More in the footer, then Your data: export everything to a file (the share sheet on a phone) and import it back, with what it
+  replaces shown first. A file from another app is never imported.
+- **Seasonal costumes:** Pip wears a party hat on his birthday and New Year, a rose on Sant Jordi, a witch hat at Halloween, a Santa hat at
+  Christmas and sunglasses in summer. `?season=` forces one.
+- **Secrets:** five quick taps on Pip, and a party (the Konami code, or a long press on the version). Calm with reduced motion.
+- **app.json:** what the app is, in one file; `kit/tools/app-json.mjs` checks every place that repeats it and `--write` rewrites them.
+  `og.mjs`, `make-icons.mjs` and `new-app.mjs` read it.
+- **Scripts:** `sync.mjs` copies the kit into apps (`--check` says when one is behind), `shelf.mjs` prints rvlabs.app's `projects.js` from the apps'
+  `app.json`, `kit/tools/costumes.mjs` draws the costume contact sheet. The audit checks the kit, app.json, backup, costumes, secrets and CI.
+- **CI:** `.github/workflows/test.yml` runs the kit check and `npm test` in headless Chrome on every push.
+- Service worker cache `rvlabs-skeleton-0.2.0`.
+
+### Changed
+- `new-app.mjs` writes `app.json`, keeps the kit and the workflow, and takes `--pitch` and `--description`.
+
 ## [0.1.0] - 2026-12-05
 ### Added
 - **The shell every RV Labs app shares:** CA, ES and EN with the choice remembered, one mute for sound and voice, an install button with help when the browser cannot install, a footer with the version, What's new and a quiet RV Labs link, a toast, the bottom nav, light and dark themes, safe areas and reduced motion.

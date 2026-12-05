@@ -19,6 +19,8 @@
   });
 
   App.need('mixes', { elements: {}, results: [] });
+  // Your data (kit/backup.js): what a backup file holds, in the player's words, shown before an import replaces it.
+  Kit.backup.start({ describe: (saved) => [t('found', Mix.progress(saved.found, data.mixes))] });
   tabs.push({ id: 'lab', hash: '#/lab', icon: '🧪', label: 'tabLab' });
 
   const found = () => store.get('found', []);

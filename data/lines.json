@@ -28,5 +28,10 @@
     "es": ["¡Lo has descubierto todo! Eres un genio del laboratorio."],
     "ca": ["Ho has descobert tot! Ets un geni del laboratori."],
     "en": ["You found everything! You are a lab genius."]
+  },
+  "secret": {
+    "es": ["¡Me has encontrado el botón secreto de las burbujas!", "¡Para, para, que me mareo!", "Shhh, en este laboratorio hay más secretos."],
+    "ca": ["M'has trobat el botó secret de les bombolles!", "Para, para, que em marejo!", "Xxt, en aquest laboratori hi ha més secrets."],
+    "en": ["You found my secret bubble button!", "Stop, stop, I am getting dizzy!", "Shhh, this lab has more secrets."]
   }
 }
