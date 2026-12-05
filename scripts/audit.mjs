@@ -4,8 +4,12 @@
 //   behaviour  changes what the player sees or how the app acts. Fix it on purpose, and test it in the browser.
 // It reads files only (no browser) and works on both layouts: single apps (app.js, style.css at the root) and hubs
 // (shared/app.js, shared/styles.css, games/). Exit code 1 when any check fails.
+// An app on the RV Labs kit (kit/, docs/KIT.md) passes the intro, update, install and footer checks through the kit modules it
+// uses; the kit-*, app-json, backup, season, secrets and ci-workflow checks say whether it is on the kit, current and wired.
 import { readFileSync, existsSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, basename } from 'node:path';
+import { verify as verifyKit, manifest as kitManifest, KIT_DIR } from '../kit/tools/check.mjs';
+import { load as loadAppJson, problems as appJsonProblems, compare as appJsonCompare } from '../kit/tools/app-json.mjs';
 
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
@@ -35,6 +39,18 @@ const VERSION = core.match(/const VERSION = ['"]([^'"]+)['"]/)?.[1];
 const releases = [...changelog.matchAll(/^## \[(\d+\.\d+\.\d+)\](?:\s+[-—–]\s+(\d{4}-\d{2}-\d{2}))?/gm)];
 const pngSize = (f) => { try { const b = readFileSync(join(dir, f)); return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`; } catch { return null; } };
 const meta = (re) => html.match(re)?.[1];
+
+// ---------- the RV Labs kit (kit/, docs/KIT.md in the skeleton): what a kit module does counts as done ----------
+const KIT_MODULES = ['intro', 'update', 'install', 'i18n', 'news', 'footer', 'backup', 'season', 'secrets'];
+const gameDirs = ls('games', /^[^.]/).filter((d) => statSync(join(dir, d)).isDirectory());
+const pages = [html, ...gameDirs.map((d) => read(`${d}/index.html`))].join('\n');
+const kitCode = code + gameDirs.flatMap((d) => ls(d, /\.js$/)).map(read).join('\n');
+const kitLoaded = new Set([...pages.matchAll(/<script src="(?:\.\.\/|\.\/)*kit\/([\w-]+)\.js"/g)].map((m) => m[1]));
+const introTag = html.match(/<script src="(?:\.\/)?kit\/intro\.js"[^>]*>/)?.[0] || '';
+const kitUses = (m) => kitLoaded.has(m) && (m === 'intro' ? /data-id="/.test(introTag) : new RegExp(`Kit\\.${m}\\b`).test(kitCode) || (m === 'install' && kitUses('footer'))); // the footer draws the install button
+// A check the kit answers when the app uses that module; the app's own code is checked otherwise.
+const viaKit = (m, fn) => () => (kitUses(m) ? PASS(`kit/${m}.js`) : fn());
+const appJson = loadAppJson(dir);
 
 // ---------- the checks ----------
 const checks = [];
@@ -176,17 +192,19 @@ const introKey = `${repo}.intro`;
 const introFiles = [['index.html', html], ...jsFiles.map((f) => [f, read(f)])].filter(([, s]) => s.includes(introKey));
 const introCode = introFiles.map(([, s]) => s).join('\n');
 check('intro-key', 'behaviour', `intro once per app open (sessionStorage '${introKey}')`, () => {
+  if (kitUses('intro')) { const id = introTag.match(/data-id="([^"]+)"/)[1]; return id === repo ? PASS(`kit/intro.js data-id="${id}"`) : FAIL(`kit/intro.js data-id="${id}", the repo is ${repo}`); }
   if (!introFiles.length) return /intro/i.test(code) ? FAIL(`an intro, but not under the key ${introKey}`) : FAIL('no intro');
   return /sessionStorage/.test(introCode) ? PASS(introFiles.map(([f]) => f).join(', ')) : FAIL('the key is not in sessionStorage');
 });
-check('intro-force', 'behaviour', '?intro forces the intro', () => (/[?&]intro|has\('intro'\)/.test(introCode) ? PASS('present') : FAIL('no ?intro')));
-check('intro-reduced-motion', 'behaviour', 'no intro with reduced motion', () => (/prefers-reduced-motion|calm\(|reduced\b|calm\.matches/.test(introCode) ? PASS('checked') : FAIL('the intro ignores prefers-reduced-motion')));
+check('intro-force', 'behaviour', '?intro forces the intro', viaKit('intro', () => (/[?&]intro|has\('intro'\)/.test(introCode) ? PASS('present') : FAIL('no ?intro'))));
+check('intro-reduced-motion', 'behaviour', 'no intro with reduced motion', viaKit('intro', () => (/prefers-reduced-motion|calm\(|reduced\b|calm\.matches/.test(introCode) ? PASS('checked') : FAIL('the intro ignores prefers-reduced-motion'))));
 check('intro-before-paint', 'behaviour', 'intro decided before the first paint (no flash of the hub)', () => {
-  const at = html.search(/<script>[^<]*intro/), content = html.search(/<header|<main|<div class="wrap"/);
-  return at >= 0 && (content < 0 || at < content) ? PASS('inline script before the content') : FAIL('the hub can paint before the intro starts');
+  const at = kitUses('intro') ? html.indexOf(introTag) : html.search(/<script>[^<]*intro/), content = html.search(/<header|<main|<div class="wrap"/);
+  return at >= 0 && (content < 0 || at < content) ? PASS(kitUses('intro') ? 'kit/intro.js, a blocking script before the content' : 'inline script before the content') : FAIL('the hub can paint before the intro starts');
 });
-check('intro-tap-skip', 'behaviour', 'a tap skips the intro', () => (introFiles.some(([, s]) => /pointerdown|'click'/.test(s)) || /intro[\s\S]{0,2500}(pointerdown|addEventListener\('click')/.test(code) ? PASS('a tap listener') : FAIL('no tap to skip')));
+check('intro-tap-skip', 'behaviour', 'a tap skips the intro', viaKit('intro', () => (introFiles.some(([, s]) => /pointerdown|'click'/.test(s)) || /intro[\s\S]{0,2500}(pointerdown|addEventListener\('click')/.test(code) ? PASS('a tap listener') : FAIL('no tap to skip'))));
 check('intro-hub-only', 'behaviour', 'the intro plays on the hub only', () => {
+  if (kitUses('intro')) return PASS('kit/intro.js plays on the hub route only');
   if (hubLayout) return PASS('it lives in the hub page only');
   return /location\.hash/.test(introCode) || /intro[\s\S]{0,800}location\.hash|location\.hash[\s\S]{0,400}intro/.test(code) ? PASS('checks the route') : FAIL('plays on any route');
 });
@@ -198,12 +216,14 @@ check('sw-network-first', 'behaviour', 'service worker: network first, offline f
   const body = sw.slice(fetchAt);
   return /no-cache/.test(sw) && /fetch\(|fetchFresh\(/.test(body) && /index\.html|navigate/.test(sw) ? PASS('network first, cache: no-cache, index.html offline') : FAIL('not network-first with an offline page');
 });
-check('update-on-return', 'behaviour', 'checks for a new version when the app comes back', () => (/visibilitychange[\s\S]{0,200}\.update\(\)|check\(\)[\s\S]{0,300}visibilitychange/.test(code) ? PASS('reg.update() on visibilitychange') : FAIL('an installed app resumed from the background keeps the old version')));
+check('update-on-return', 'behaviour', 'checks for a new version when the app comes back', viaKit('update', () => (/visibilitychange[\s\S]{0,200}\.update\(\)|check\(\)[\s\S]{0,300}visibilitychange/.test(code) ? PASS('reg.update() on visibilitychange') : FAIL('an installed app resumed from the background keeps the old version'))));
 check('update-reload', 'behaviour', 'reloads once on controllerchange, never while busy', () => {
+  if (kitUses('update')) return PASS('kit/update.js (busy: Kit.update.busy)');
   if (!/controllerchange/.test(code)) return FAIL('no controllerchange reload: a new version runs only after a manual restart');
   return /busy|reloadPending|reloadState|match\)/.test(code) ? PASS('reload once, waits while busy') : FAIL('reloads even in the middle of something');
 });
 check('update-after-install', 'behaviour', 'an update during the first session reloads too', () => {
+  if (kitUses('update')) return PASS('kit/update.js');
   if (!/controllerchange/.test(code)) return NA('no update reload');
   return /const hadController/.test(code) ? FAIL('hadController is fixed at load: after a first install every later controllerchange is ignored until the app is reopened') : PASS('only the first claim is skipped');
 });
@@ -230,16 +250,18 @@ check('mute', 'behaviour', 'one mute for sound and voice', () => {
   return /mute/i.test(code) ? PASS('present') : FAIL('sound with no mute');
 });
 check('install', 'behaviour', 'install button with help when the browser cannot prompt', () => {
+  if (kitUses('install') || kitUses('footer')) return PASS('kit/install.js');
   if (!/beforeinstallprompt/.test(code)) return FAIL('no install button');
   return /installOther|installIOS|Add to Home Screen|Añadir a pantalla/.test(code) ? PASS('prompt, and help otherwise') : FAIL('no help when the browser cannot prompt');
 });
 check('footer-version', 'behaviour', 'the version in the footer', () => (/v\$\{VERSION\}|'v' \+ E\.VERSION|'v' \+ VERSION|v\$\{M\.VERSION\}|VERSION/.test(code) && /foot|footer/.test(code + html) ? PASS('shown') : FAIL('not shown')));
-check('footer-rvlabs', 'behaviour', 'a quiet RV Labs link to https://rvlabs.app/', () => (/href="https:\/\/rvlabs\.app\/"/.test(html + code) ? PASS('present') : FAIL('missing')));
+check('footer-rvlabs', 'behaviour', 'a quiet RV Labs link to https://rvlabs.app/', viaKit('footer', () => (/href="https:\/\/rvlabs\.app\/"/.test(html + code) ? PASS('present') : FAIL('missing'))));
 check('whats-new', 'behaviour', 'a player-facing "What\'s new"', () => {
   const f = ['news.js', 'data/news.json'].find(has);
   return f ? PASS(f) : FAIL('only the technical CHANGELOG.md');
 });
 check('changelog-in-app', 'behaviour', 'the changelog reachable from the footer', () => {
+  if (kitUses('news') && /Kit\.news\.changelog\(/.test(kitCode)) return PASS('Kit.news.changelog, inside the app');
   const uncommented = code.replace(/\/\/[^\n]*/g, '');
   if (/fetch\(\s*['"]CHANGELOG\.md/.test(uncommented)) return PASS('shown inside the app');
   return /CHANGELOG\.md/.test(uncommented) ? PASS('linked (outside the app)') : FAIL('the footer does not lead to the changelog');
@@ -257,6 +279,49 @@ check('short-screens', 'behaviour', 'a compact layout for short screens', () => 
 });
 check('toast', 'behaviour', 'a toast for short messages', () => (/toast/.test(code + css) ? PASS('present') : FAIL('missing')));
 check('bottom-nav', 'behaviour', 'bottom nav for the main screens', () => (/class="nav"|id="nav"|\.nav\b|bottom-nav|tabbar/.test(html + css) ? PASS('present') : NA('no bottom nav (needed only with two or more main screens)')));
+
+// The kit and app.json (safe), and the kit's features (behaviour)
+check('kit-present', 'safe', 'kit/ is an untouched copy of the RV Labs kit', () => {
+  if (!has('kit')) return FAIL('no kit/: node scripts/sync.mjs <app> in the skeleton');
+  const r = verifyKit(join(dir, 'kit'));
+  return r.ok ? PASS(`kit ${r.version}, matches its MANIFEST.json`) : FAIL(r.problems.slice(0, 3).join('; '));
+});
+check('kit-current', 'safe', 'kit/ is the skeleton\'s current kit', () => {
+  if (!has('kit/MANIFEST.json')) return FAIL('no kit/MANIFEST.json');
+  const here = kitManifest(KIT_DIR);
+  let there; try { there = JSON.parse(read('kit/MANIFEST.json')); } catch { return FAIL('kit/MANIFEST.json is not JSON'); }
+  const differ = [...new Set([...Object.keys(here.files), ...Object.keys(there.files || {})])].filter((f) => here.files[f] !== there.files?.[f]);
+  if (there.kit !== here.kit) return FAIL(`kit ${there.kit}, the skeleton has ${here.kit}: node scripts/sync.mjs <app>`);
+  return differ.length ? FAIL(`${differ.length} file(s) differ from the skeleton's kit (${differ.slice(0, 3).join(', ')}): sync`) : PASS(`kit ${here.kit}`);
+});
+check('kit-modules', 'behaviour', 'every kit module loaded and in use', () => {
+  if (!has('kit')) return FAIL('no kit/');
+  const missing = KIT_MODULES.filter((m) => !kitLoaded.has(m));
+  const unused = KIT_MODULES.filter((m) => kitLoaded.has(m) && !kitUses(m));
+  const bad = [...missing.map((m) => `kit/${m}.js not loaded`), ...unused.map((m) => (m === 'intro' ? 'kit/intro.js has no data-id' : `kit/${m}.js loaded but Kit.${m} never called`))];
+  if (!/kit\/kit\.css/.test(pages)) bad.push('kit/kit.css not linked');
+  return bad.length ? FAIL(bad.join(', ')) : PASS(KIT_MODULES.join(', '));
+});
+check('app-json', 'safe', 'app.json valid, and every place that repeats it agrees', () => {
+  if (!appJson.json) return FAIL(`${appJson.error}: docs/CONVENTIONS.md § 13`);
+  const bad = appJsonProblems(appJson.json);
+  if (bad.length) return FAIL(bad.slice(0, 3).join('; '));
+  const off = appJsonCompare(dir, appJson.json).filter((r) => !r.ok);
+  return off.length ? FAIL(`${off.map((r) => r.where).join(', ')} disagree: node kit/tools/app-json.mjs --write`) : PASS(`${appJson.json.id}`);
+});
+check('backup', 'behaviour', 'backup and restore of the player\'s data (Kit.backup)', () => (/Kit\.backup\.start\(/.test(kitCode) ? PASS('Kit.backup.start') : FAIL('no Kit.backup.start: a new phone loses everything')));
+check('season', 'behaviour', 'seasonal costumes on the mascot (Kit.season)', () => {
+  if (appJson.json?.seasons === false) return PASS('off on purpose (app.json seasons: false)');
+  if (!/Kit\.season\.start\(/.test(kitCode)) return FAIL('no Kit.season.start');
+  return appJson.json?.costume ? PASS('Kit.season.start, app.json costume') : FAIL('Kit.season.start, but no costume in app.json: the hats have nowhere to go');
+});
+check('secrets', 'behaviour', 'secrets: taps on the mascot, the party (Kit.secrets)', () => (/Kit\.secrets\.start\(/.test(kitCode) ? PASS('Kit.secrets.start') : FAIL('no Kit.secrets.start')));
+check('ci-workflow', 'safe', 'CI runs the tests and the kit check on every push', () => {
+  const wf = ls('.github/workflows', /\.ya?ml$/).map(read).join('\n');
+  if (!wf) return FAIL('no .github/workflows/*.yml (copy the skeleton\'s test.yml)');
+  const miss = [['npm test', /npm test/], ['the kit check', /kit\/tools\/check\.mjs/]].filter(([, re]) => !re.test(wf)).map(([n]) => n);
+  return miss.length ? FAIL(`the workflow does not run ${miss.join(' or ')}`) : PASS('npm test and node kit/tools/check.mjs');
+});
 
 // ---------- run ----------
 const results = checks.map(({ id, tag, title, fn }) => {

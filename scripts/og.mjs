@@ -1,9 +1,10 @@
 // The link preview card, 1200 × 630, the same layout for every RV Labs app: node scripts/og.mjs
-// Reads the name from <title> and the line from og:description in index.html, and draws the mascot's cheer pose.
-// Writes icons/og.png. When the card changes, change the ?v= on og:image in index.html so chat apps fetch it again.
-// Options: --bg #rrggbb (the app's main colour) --ink #rrggbb (a readable colour on it) --out path
+// Reads the name, the pitch and the colours (colors.og, colors.ogInk) from app.json, and draws the mascot's cheer pose.
+// Without app.json it falls back to <title> and og:description in index.html. Writes icons/og.png. When the card changes,
+// change the ?v= on og:image in index.html so chat apps fetch it again (node kit/tools/app-json.mjs --write keeps it).
+// Options (override app.json): --bg #rrggbb (the app's main colour) --ink #rrggbb (a readable colour on it) --out path
 import { chromium } from 'playwright-core';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,9 +12,10 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const html = readFileSync(join(root, 'index.html'), 'utf8');
-const name = html.match(/<title>([^<·]+)/)[1].trim();
-const line = html.match(/<meta property="og:description" content="([^"]+)">/)[1];
-const bg = arg('bg', '#0000a8'), ink = arg('ink', '#fefe54'), out = arg('out', join(root, 'icons', 'og.png'));
+const app = existsSync(join(root, 'app.json')) ? JSON.parse(readFileSync(join(root, 'app.json'), 'utf8')) : null;
+const name = app?.name || html.match(/<title>([^<·]+)/)[1].trim();
+const line = app?.pitch || html.match(/<meta property="og:description" content="([^"]+)">/)[1];
+const bg = arg('bg', app ? app.colors.og || app.colors.theme : '#0000a8'), ink = arg('ink', app?.colors.ogInk || (app ? '#ffffff' : '#fefe54')), out = arg('out', join(root, 'icons', 'og.png'));
 const mascot = createRequire(import.meta.url)(join(root, 'mascot.js')).svg('cheer');
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 

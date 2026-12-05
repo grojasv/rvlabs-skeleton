@@ -8,9 +8,13 @@
 //   --light "#fff4f8"    the light background, also the light theme-color
 //   --dark "#22101a"     the dark background, also the dark theme-color
 //   --port 8771          the local port in the docs and `npm start`
+//   --pitch "…"          one line in English: README, link preview, rvlabs.app (default: "<Name>, hosted by <Mascot>.")
+//   --description "…"    one sentence in Spanish: meta description, manifest (default: "<Name>, con <Mascot>.")
 //   --dry                print what would change, change nothing
 // It replaces the id, name, mascot name, storage prefix, colours, URLs and port everywhere they appear, resets the
-// version to 0.1.0 with a fresh CHANGELOG.md and news, removes the skeleton-only files, and prints what is left to do by hand.
+// version to 0.1.0 with a fresh CHANGELOG.md and news, writes app.json (the app's identity; today is its birthday) and the
+// places generated from it, keeps the kit (kit/, untouched: scripts/sync.mjs updates it later) and the CI workflow, removes
+// the skeleton-only files, and prints what is left to do by hand.
 import { readFileSync, writeFileSync, readdirSync, statSync, rmSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, relative, dirname } from 'node:path';
@@ -30,17 +34,20 @@ const NEW = {
 };
 NEW.short = opt('short', NEW.name);
 NEW.prefix = opt('prefix', NEW.id);
+NEW.pitch = opt('pitch', `${NEW.name}, hosted by ${NEW.mascot}.`);
+NEW.description = opt('description', `${NEW.name}, con ${NEW.mascot}.`);
 if (!NEW.id || !NEW.name || !NEW.mascot) die('needs --id, --name and --mascot (see the top of this file)');
 if (!/^[a-z][a-z0-9-]*$/.test(NEW.id)) die('--id is the repo name: lower case, digits and dashes');
 if (!/^[a-z][a-z0-9.-]*$/.test(NEW.prefix)) die('--prefix: lower case, digits, dots and dashes');
 for (const k of ['color', 'ink', 'light', 'dark']) if (!/^#[0-9a-f]{6}$/.test(NEW[k])) die(`--${k} must be #rrggbb`);
 if (!/^\d{2,5}$/.test(NEW.port)) die('--port must be a number');
 if (/['"<>`\\]/.test(NEW.name + NEW.short + NEW.mascot)) die('names cannot contain quotes, < > or backslashes');
+if (/["<>\\]/.test(NEW.pitch + NEW.description)) die('--pitch and --description cannot contain double quotes, < > or backslashes');
 if (!existsSync(join(root, 'scripts', 'new-app.mjs')) || !readFileSync(join(root, 'app.js'), 'utf8').includes(`const ID = '${OLD.id}'`)) die('this is not a fresh copy of the skeleton');
 
 // ---------- the files to touch: every text file but the git folder, node_modules and images ----------
 const TEXT = /\.(html|css|js|mjs|json|webmanifest|md|svg|txt)$|^\.gitignore$/;
-const SKIP = new Set(['.git', 'node_modules']);
+const SKIP = new Set(['.git', 'node_modules', 'kit']); // kit/ is the shared kit: never edited in an app (its manifest would fail)
 function files(dir) {
   return readdirSync(dir).flatMap((f) => {
     if (SKIP.has(f)) return [];
@@ -49,7 +56,7 @@ function files(dir) {
   });
 }
 // Files that only make sense in the skeleton: the standard and the tools that apply it live there.
-const REMOVE = ['docs/CONVENTIONS.md', 'docs/NEW-APP.md', 'scripts/new-app.mjs', 'scripts/audit.mjs'];
+const REMOVE = ['docs/CONVENTIONS.md', 'docs/NEW-APP.md', 'scripts/new-app.mjs', 'scripts/audit.mjs', 'scripts/sync.mjs', 'scripts/shelf.mjs', 'docs/KIT.md'];
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const today = new Date().toISOString().slice(0, 10);
 
@@ -78,13 +85,27 @@ for (const f of all) {
     .replace(new RegExp(`\\b${OLD.port}\\b`, 'g'), NEW.port)); // the port is the only 8770 in the repo
 }
 // Colours, only where they mean the app's theme (the mascot keeps its own colours until it is redrawn).
-const themed = ['index.html', 'manifest.webmanifest', 'style.css', 'scripts/make-icons.mjs', 'scripts/og.mjs'].map((f) => join(root, f));
+// The tags in index.html, the manifest and the README header follow app.json (below); og.mjs and make-icons.mjs read it.
+const themed = ['index.html', 'manifest.webmanifest', 'style.css'].map((f) => join(root, f));
 for (const f of themed) {
   edit(f, (s) => {
     for (const k of ['color', 'light', 'dark']) s = s.replace(new RegExp(escRe(OLD[k]), 'gi'), NEW[k]);
-    return f.endsWith('og.mjs') ? s.replace(`arg('ink', '${OLD.ink}')`, `arg('ink', '${NEW.ink}')`) : s;
+    return s;
   });
 }
+// app.json: the app's identity. The costume anchors are Pip's: move them onto the new mascot (node kit/tools/costumes.mjs).
+const oldApp = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8'));
+const app = {
+  id: NEW.id, name: NEW.name, mascot: NEW.mascot, ...(NEW.short !== NEW.name ? { short: NEW.short } : {}),
+  pitch: NEW.pitch, description: NEW.description, langs: oldApp.langs, lang: oldApp.lang,
+  colors: { light: NEW.light, dark: NEW.dark, theme: NEW.color, og: NEW.color, ogInk: NEW.ink },
+  url: `https://grojasv.github.io/${NEW.id}/`, repo: `https://github.com/grojasv/${NEW.id}`,
+  ...(NEW.prefix !== NEW.id ? { prefix: NEW.prefix } : {}),
+  birthday: today.slice(5),
+  shelf: { blurb: NEW.pitch },
+  costume: oldApp.costume,
+};
+changed.set(join(root, 'app.json'), `${JSON.stringify(app, null, 2)}\n`);
 // A fresh start: version 0.1.0, today, one changelog entry and one news entry.
 edit(join(root, 'app.js'), (s) => s.replace(/const VERSION = '[^']+'/, "const VERSION = '0.1.0'"));
 edit(join(root, 'sw.js'), (s) => s.replace(/const CACHE = '[^']+'/, `const CACHE = '${NEW.id}-0.1.0'`));
@@ -106,7 +127,8 @@ delete pkg.scripts.audit;
 changed.set(join(root, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
 // The conventions stay in the skeleton: links point there, and the skeleton-only sections go.
 const STANDARD = 'https://github.com/grojasv/rvlabs-skeleton/blob/main/docs/CONVENTIONS.md';
-for (const f of all) edit(f, (s) => s.replace(/\]\((?:docs\/)?CONVENTIONS\.md\)/g, `](${STANDARD})`).replace(/`docs\/CONVENTIONS\.md`/g, `the [RV Labs conventions](${STANDARD})`));
+const KIT_DOC = 'https://github.com/grojasv/rvlabs-skeleton/blob/main/docs/KIT.md';
+for (const f of all) edit(f, (s) => s.replace(/\]\((?:docs\/)?KIT\.md\)/g, `](${KIT_DOC})`).replace(/\]\((?:docs\/)?CONVENTIONS\.md(#[\w-]+)?\)/g, `](${STANDARD}$1)`).replace(/`docs\/CONVENTIONS\.md`/g, `the [RV Labs conventions](${STANDARD})`));
 edit(join(root, 'docs', 'DEVELOPMENT.md'), (s) => s.replace(/\n## (Start a new app|Audit an app)[\s\S]*?(?=\n## |$)/g, '\n'));
 edit(join(root, 'README.md'), (s) => s.replace(/\[Start a new app\]\(docs\/NEW-APP\.md\) · /, '').replace(/\[Conventions\]\([^)]*\) · /, ''));
 
@@ -118,20 +140,25 @@ for (const [f, s] of changed) {
 for (const f of REMOVE) if (existsSync(join(root, f))) { console.log(`${dry ? 'would remove' : 'removed'} ${f}`); if (!dry) rmSync(join(root, f)); }
 if (dry) process.exit(0);
 
+// The places that repeat app.json (head tags, manifest names, README header) are written from it.
+execFileSync(process.execPath, [join(root, 'kit', 'tools', 'app-json.mjs'), root, '--write'], { stdio: 'inherit' });
+
 // The icons (new background) and the link preview (new name and colours) are redrawn now, when Chrome is there.
 try {
   execFileSync(process.execPath, [join(root, 'scripts', 'make-icons.mjs')], { stdio: 'ignore' });
-  execFileSync(process.execPath, [join(root, 'scripts', 'og.mjs'), '--bg', NEW.color, '--ink', NEW.ink], { stdio: 'inherit' });
+  execFileSync(process.execPath, [join(root, 'scripts', 'og.mjs')], { stdio: 'inherit' });
 } catch { console.log('(icons not redrawn: run `npm install`, then `npm run icons` and `npm run og`)'); }
 console.log(`
 ${NEW.name} (${NEW.id}) is ready to make your own. Left to do by hand:
  1. Draw ${NEW.mascot} in mascot.js (same API: svg(pose), head(pose), the part classes), then \`npm run icons\`.
- 2. Write the description: <meta name="description"> (ES) and og:description (EN) in index.html, and the manifest's description.
+ 2. Check app.json (pitch, description, shelf.blurb, birthday), then \`node kit/tools/app-json.mjs --write\`. Move the costume
+    anchors onto ${NEW.mascot} and look at \`node kit/tools/costumes.mjs --out costumes.png\` (the skeleton's docs/KIT.md).
  3. Rewrite data/lines.json in ${NEW.mascot}'s voice, the hello and mascotLabel strings in app.js, and the news text.
  4. Replace the example feature: lab.js, mix.js, data/mixes.json, their tests in scripts/test.mjs, their checks in
     scripts/validate.mjs and scripts/test-browser.mjs, and their lines in sw.js SHELL and index.html.
  5. Check the dark --brand colour in style.css (yellow now) and the intro layer's colours against your main colour.
  6. Fill in SPEC.md and the summary at the top of CLAUDE.md; README.md: the pitch, "What it does" and the image alt texts.
  7. \`npm run og\`, then \`npm run shots\` once the app has real screens (README images), and look at every PNG.
- 8. \`npm test\`, commit, create the GitHub repo ${NEW.id}, turn on Pages (main, root), and add the app to rvlabs-website projects.js.
+ 8. \`npm test\`, commit, create the GitHub repo ${NEW.id}, turn on Pages (main, root), and add the app to rvlabs-website
+    projects.js (\`node scripts/shelf.mjs <this folder>\` in the skeleton prints its entry). CI runs .github/workflows/test.yml.
  9. Check it with the skeleton: node ../rvlabs-skeleton/scripts/audit.mjs .`);
