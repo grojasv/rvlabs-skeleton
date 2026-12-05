@@ -1,0 +1,75 @@
+/* RV Labs kit: the few styles the kit's own pieces need. Load it before the app's stylesheet, so the app can restyle anything:
+ *   <link rel="stylesheet" href="kit/kit.css">
+ * Every colour and size is a custom property with a fallback: first the kit's (--kit-*), then the token most RV Labs apps
+ * already have (--ink, --card, --edge, --muted, --brand), then a plain value. An app sets --kit-* only where its own tokens differ:
+ *   --kit-ink, --kit-card, --kit-edge, --kit-muted, --kit-accent, --kit-on-accent, --kit-danger, --kit-radius, --kit-shadow, --kit-font
+ */
+
+/* ---------- the sheet (Kit.sheet: What's new, More, Your data) ---------- */
+.kit-sheet {
+  width: min(560px, 100vw); max-width: 100vw; max-height: min(86dvh, 720px); margin: auto auto 0; padding: 0; border: 0;
+  border-radius: var(--kit-radius, 18px) var(--kit-radius, 18px) 0 0; overflow: auto;
+  background: var(--kit-card, var(--card, #fff)); color: var(--kit-ink, var(--ink, #1d1b33)); font: inherit; font-family: var(--kit-font, inherit);
+  border-top: 2.5px solid var(--kit-edge, var(--edge, var(--ink, #1d1b33))); box-shadow: 0 -8px 30px rgb(0 0 0 / 22%);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.kit-sheet::backdrop { background: rgb(10 10 30 / 45%); }
+.kit-sheet[open] { animation: kit-sheet-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.05); }
+.kit-sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px;
+  background: inherit; border-bottom: 1.5px dashed var(--kit-muted, var(--muted, #8a8aa8)); }
+.kit-sheet-head h2 { flex: 1; margin: 0; font-size: 1.2rem; line-height: 1.2; }
+.kit-sheet-x { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 2px solid currentColor; background: none; color: inherit; font: inherit; font-size: 1rem; cursor: pointer; }
+.kit-sheet-body { padding: 10px 16px 18px; overflow-wrap: anywhere; }
+.kit-sheet .news { padding: 0; }
+
+/* ---------- the footer line and the More sheet ---------- */
+.kit-ver-name { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.kit-more-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.kit-more-sec + .kit-more-sec { margin-top: 16px; padding-top: 12px; border-top: 1.5px dashed var(--kit-muted, var(--muted, #8a8aa8)); }
+.kit-more-sec h3 { margin: 4px 0 6px; font-size: 1.05rem; }
+.kit-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--kit-danger, #ff3b6b); margin-left: 4px; vertical-align: 2px; }
+
+/* ---------- Your data (kit/backup.js) ---------- */
+.kit-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; }
+.kit-btn { cursor: pointer; }
+.kit-row .kit-btn:not(.btn) { border: 2px solid var(--kit-edge, var(--edge, currentColor)); border-radius: 999px; padding: 7px 14px; font: inherit; font-weight: 800;
+  background: var(--kit-accent, var(--brand, #0000a8)); color: var(--kit-on-accent, var(--on-brand, #fff)); }
+.kit-row label.kit-btn { display: inline-flex; align-items: center; gap: 6px; }
+.kit-bk-hint { margin: 0 0 6px; color: var(--kit-muted, var(--muted, #5a5f8f)); }
+.kit-bk-last { margin: 6px 0; }
+.kit-bk-msg { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; font-weight: 700;
+  background: color-mix(in srgb, var(--kit-danger, #e5383b) 14%, transparent); color: var(--kit-ink, var(--ink, #1d1b33)); }
+.kit-bk-facts { margin: 6px 0; padding-left: 20px; }
+.kit-bk-facts li { margin: 3px 0; }
+.btn.kit-danger, .kit-row .kit-danger:not(.btn) { background: var(--kit-danger, #e5383b); color: #fff; }
+
+/* ---------- the plain toast (only when the app has none of its own) ---------- */
+.kit-toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; width: min(92vw, 440px);
+  padding: 10px 14px; border-radius: 14px; font-weight: 700; text-align: center;
+  background: var(--kit-card, var(--card, #fff)); color: var(--kit-ink, var(--ink, #1d1b33)); border: 2px solid var(--kit-edge, var(--edge, currentColor));
+  box-shadow: var(--kit-shadow, 0 6px 18px rgb(0 0 0 / 18%)); }
+
+/* ---------- costumes (kit/season.js): a hat may stick out of the mascot's box ---------- */
+svg[data-kit-costume] { overflow: visible; }
+
+/* ---------- secrets (kit/secrets.js) ---------- */
+.kit-spin { animation: kit-spin 0.8s cubic-bezier(0.4, 0, 0.3, 1); }
+.kit-jump { animation: kit-jump 0.7s cubic-bezier(0.3, 0.7, 0.4, 1); }
+.kit-glow { filter: drop-shadow(0 0 6px var(--kit-glow, #ffd23f)) drop-shadow(0 0 2px var(--kit-glow, #ffd23f)); }
+.kit-confetti { position: fixed; z-index: 70; width: 9px; height: 13px; border-radius: 2px; pointer-events: none; }
+.kit-party { position: fixed; inset: 0; z-index: 90; pointer-events: none; overflow: hidden; }
+.kit-party img { position: absolute; top: -150px; width: clamp(64px, 20vw, 96px); height: auto; animation: kit-fall linear both; }
+.kit-party-calm { display: grid; place-items: center; align-content: end; padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+.kit-party-calm .kit-party-row { display: flex; gap: 4px; padding: 10px 12px; border-radius: 18px; background: var(--kit-card, var(--card, #fff));
+  border: 2px solid var(--kit-edge, var(--edge, currentColor)); box-shadow: var(--kit-shadow, 0 6px 18px rgb(0 0 0 / 18%)); }
+.kit-party-calm img { position: static; width: clamp(40px, 13vw, 60px); animation: none; }
+.kit-party-calm p { margin: 8px 0 0; font-weight: 900; font-size: 1.3rem; color: var(--kit-ink, var(--ink, #1d1b33)); }
+
+@keyframes kit-sheet-in { from { transform: translateY(40px); opacity: 0; } }
+@keyframes kit-spin { to { transform: rotate(360deg); } }
+@keyframes kit-jump { 30% { transform: translateY(-26px) scale(1.04, 0.96); } 55% { transform: translateY(0) scale(1.06, 0.92); } 75% { transform: translateY(-8px); } }
+@keyframes kit-fall { to { transform: translateY(calc(100dvh + 320px)) rotate(var(--kit-spin, 360deg)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-sheet[open], .kit-spin, .kit-jump, .kit-party img { animation: none !important; }
+}

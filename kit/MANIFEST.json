@@ -1,0 +1,20 @@
+{
+  "kit": "1.0.0",
+  "files": {
+    "VERSION": "59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03",
+    "backup.js": "e3ffc68ad48b8299dcd19edc41f904cc9b64157b1563f85780d5f77b9d9caee4",
+    "core.js": "d4d44e88c9927c755348e0a3f94e72be0cda104a5230622d5774a6bbfb22a9b2",
+    "footer.js": "192a205e759592f25f6248743a9bc1b6faca012c3a0949b70b77ed5884b13944",
+    "i18n.js": "a8f6ada1dc4b25dcb83bea67dc63fabacd13a9ad97dc8079c11bb72a8b6c003c",
+    "install.js": "b9edfa135cfac2773dcadc3319edc3e996143e503e833f0fc7cdefa2f17f325a",
+    "intro.js": "18cb6d0889aff023b6966d7d9d8ebbdc7165db420292e609adede28aae4409f2",
+    "kit.css": "c7b47891e7b881905576d6eb0911af7644479d1d2b6400c7aaee514c02373d26",
+    "news.js": "9ef3b8639fb0772701d09a98f6ac78e3ce0b90e42d6bbc8823fb369ce139c949",
+    "season.js": "4c18a6ea57bce72342ff6e0aa295ae5c9a7491b6dcf5edaacee6e6e25e10456f",
+    "secrets.js": "22ca291482ebde6bffd29e3ceebda33af822d9b2095d6a033a42bc55bc4065c2",
+    "tools/app-json.mjs": "8d46d19357ce7dde146935894b9603a216b848e58e9721be00fd7e3213f7dd0e",
+    "tools/check.mjs": "2e922fd1b5937d286900719a9e9f8c6b433bff5a3e3f6407f47f52281c529fe2",
+    "tools/costumes.mjs": "c40c5e1c6e3b5c7084e7376856c5a999146c2fc5ddec1075be7d8f9d7ebc21a3",
+    "update.js": "b47773dd821bbf03ead825bf74eb6c708ffd9c283ca1344171e958a8d899c107"
+  }
+}
