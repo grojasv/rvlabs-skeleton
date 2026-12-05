@@ -199,27 +199,61 @@ test('news: entries are kit-news-item (not .card unless asked), with an optional
   assert.match(box.Kit.news.create({ items }).list(), /<li class="kit-news-item">/);
   assert.match(box.Kit.news.create({ items, itemClass: 'card' }).list(), /<li class="kit-news-item card">/);
 });
-test('audit: a phone test is a browser test; a title without the mascot passes when app.json says so; max-height in any stylesheet counts', () => {
+// Runs the audit on a copy of the skeleton's own files, changed by edit(tmp), and returns its JSON and exit code.
+function audit(edit) {
   const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-audit-'));
   try {
     for (const f of ['index.html', 'app.js', 'app.json', 'style.css', 'sw.js', 'CHANGELOG.md', 'README.md']) cpSync(join(root, f), join(tmp, f));
     mkdirSync(join(tmp, 'scripts'));
-    writeFileSync(join(tmp, 'scripts/test-phone.mjs'), "import { chromium } from 'playwright-core';\n");
-    const app = JSON.parse(readFileSync(join(tmp, 'app.json'), 'utf8'));
-    app.title = 'Skeleton';
-    writeFileSync(join(tmp, 'app.json'), JSON.stringify(app));
-    writeFileSync(join(tmp, 'index.html'), readFileSync(join(tmp, 'index.html'), 'utf8').replace(/<title>[^<]*<\/title>/, '<title>Skeleton</title>'));
-    writeFileSync(join(tmp, 'style.css'), readFileSync(join(tmp, 'style.css'), 'utf8').replace(/max-height: 700px/g, 'max-height: 600px'));
-    mkdirSync(join(tmp, 'games/quiz'), { recursive: true });
-    writeFileSync(join(tmp, 'games/quiz/quiz.css'), '@media (max-height: 700px) { .q { margin: 0; } }');
-    let out;
-    try { out = execFileSync(process.execPath, [join(root, 'scripts/audit.mjs'), tmp, '--json'], { encoding: 'utf8' }); } catch (e) { out = e.stdout; }
-    const byId = Object.fromEntries(JSON.parse(out).checks.map((c) => [c.id, c]));
-    assert.equal(byId['pure-tests'].status, 'FAIL', 'test-phone.mjs drives Chrome: it is no pure test');
-    assert.equal(byId.title.status, 'PASS', byId.title.reason);
-    assert.equal(byId['short-screens'].status, 'PASS', byId['short-screens'].reason);
-    assert.match(byId['short-screens'].reason, /games\/quiz\/quiz\.css/);
+    edit(tmp);
+    let out, code = 0;
+    try { out = execFileSync(process.execPath, [join(root, 'scripts/audit.mjs'), tmp, '--json'], { encoding: 'utf8' }); } catch (e) { out = e.stdout; code = e.status; }
+    const r = JSON.parse(out);
+    return { ...r, code, byId: Object.fromEntries(r.checks.map((c) => [c.id, c])) };
   } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+const appJsonIn = (tmp, change) => { const f = join(tmp, 'app.json'); writeFileSync(f, JSON.stringify(change(JSON.parse(readFileSync(f, 'utf8'))))); };
+test('audit: a phone test is a browser test; a title without the mascot passes when app.json says so; the smallest screen is in the browser tests', () => {
+  const r = audit((tmp) => {
+    writeFileSync(join(tmp, 'scripts/test-phone.mjs'), "import { chromium } from 'playwright-core';\nfor (const [w, h] of [[360, 640], [390, 844]]) {}\nawait test('x', { width: 640, height: 360 });\n");
+    appJsonIn(tmp, (j) => ({ ...j, title: 'Skeleton' }));
+    writeFileSync(join(tmp, 'index.html'), readFileSync(join(tmp, 'index.html'), 'utf8').replace(/<title>[^<]*<\/title>/, '<title>Skeleton</title>'));
+  });
+  assert.equal(r.byId['pure-tests'].status, 'FAIL', 'test-phone.mjs drives Chrome: it is no pure test');
+  assert.equal(r.byId.title.status, 'PASS', r.byId.title.reason);
+  assert.equal(r.byId['smallest-screen'].status, 'PASS', r.byId['smallest-screen'].reason);
+  assert.equal(r.byId['short-screens'], undefined, 'no check asks for a max-height media query any more');
+  const old = audit((tmp) => writeFileSync(join(tmp, 'scripts/test-browser.mjs'), "import { chromium } from 'playwright-core';\nconst S = [[320, 568], [390, 844], [568, 320]];\n"));
+  assert.equal(old.byId['smallest-screen'].status, 'FAIL', 'the old sizes miss the floor');
+  assert.match(old.byId['smallest-screen'].reason, /360×640 \(portrait\) or 640×360 \(landscape\)/);
+});
+test('audit: app.json accept marks a known difference as ACCEPTED, counted apart; a stale entry is a warning', () => {
+  const r = audit((tmp) => {
+    writeFileSync(join(tmp, 'scripts/test-browser.mjs'), "import { chromium } from 'playwright-core';\n// intro, reducedMotion\nconst S = [[360, 640], [640, 360]];\n");
+    writeFileSync(join(tmp, 'app.js'), readFileSync(join(tmp, 'app.js'), 'utf8').replace(/const STORE = '[^']+'/, "const STORE = 'skel'"));
+    appJsonIn(tmp, (j) => ({ ...j, accept: { 'storage-prefix': 'data stays under skel.; renaming needs a migration', 'html-lang': 'passes anyway', 'no-such-check': 'typo' } }));
+  });
+  const sp = r.byId['storage-prefix'];
+  assert.equal(sp.status, 'ACCEPTED');
+  assert.equal(sp.accepted, 'data stays under skel.; renaming needs a migration');
+  assert.match(sp.reason, /^data stays under skel\.; renaming needs a migration \(found: keys under/, 'the reason, then what the check found');
+  assert.equal(r.accepted, 1);
+  assert.ok(!r.checks.some((c) => c.status === 'FAIL' && c.id === 'storage-prefix'));
+  assert.equal(r.byId['html-lang'].status, 'PASS');
+  assert.deepEqual(r.warnings.map((w) => w.match(/"([^"]+)"/)[1]).sort(), ['html-lang', 'no-such-check'], 'a passing check and an unknown id are warnings');
+  assert.equal(r.warnings.length, 2);
+  const only = audit((tmp) => appJsonIn(tmp, (j) => ({ ...j, accept: { x: 'y' } })));
+  assert.equal(only.byId['app-json'].status, 'PASS', 'app.json takes the accept field');
+  const bad = audit((tmp) => appJsonIn(tmp, (j) => ({ ...j, accept: { 'storage-prefix': '' } })));
+  assert.equal(bad.byId['app-json'].status, 'FAIL', 'an empty reason is not valid');
+});
+test('audit: the exit code ignores accepted checks', () => {
+  // The skeleton's own files fail only checks this copy cannot pass (kit, docs, CI): accept them all and the audit exits 0.
+  const first = audit(() => {});
+  const failing = first.checks.filter((c) => c.status === 'FAIL').map((c) => c.id);
+  assert.ok(failing.length > 0);
+  const r = audit((tmp) => appJsonIn(tmp, (j) => ({ ...j, accept: Object.fromEntries(failing.map((id) => [id, 'not in this copy'])) })));
+  assert.deepEqual([r.fail, r.accepted, r.code], [0, failing.length, 0]);
 });
 test('news: a first visit counts everything as seen, a returning player gets the newest; the changelog Markdown', () => {
   const items = [{ id: 3 }, { id: 2 }, { id: 1 }];

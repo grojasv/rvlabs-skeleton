@@ -155,7 +155,8 @@ ${NEW.name} (${NEW.id}) is ready to make your own. Left to do by hand:
     anchors onto ${NEW.mascot} and look at \`node kit/tools/costumes.mjs --out costumes.png\` (the skeleton's docs/KIT.md).
  3. Rewrite data/lines.json in ${NEW.mascot}'s voice, the hello and mascotLabel strings in app.js, and the news text.
  4. Replace the example feature: lab.js, mix.js, data/mixes.json, their tests in scripts/test.mjs, their checks in
-    scripts/validate.mjs and scripts/test-browser.mjs, and their lines in sw.js SHELL and index.html.
+    scripts/validate.mjs and scripts/test-browser.mjs, and their lines in sw.js SHELL and index.html. Keep the size checks for
+    your own screens: the smallest supported screen is 360x640 (landscape 640x360); SIZES and the text option show how.
  5. Check the dark --brand colour in style.css (yellow now) and the intro layer's colours against your main colour.
  6. Fill in SPEC.md and the summary at the top of CLAUDE.md; README.md: the pitch, "What it does" and the image alt texts.
  7. \`npm run og\`, then \`npm run shots\` once the app has real screens (README images), and look at every PNG.

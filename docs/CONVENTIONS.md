@@ -75,8 +75,8 @@ What every app has:
 - **Secrets:** five quick taps on the mascot, and the party (Konami code, or a long press on the version) (`Kit.secrets`, the `secret` pool in `data/lines.json`).
 - **What's new** (`#/news`, from `data/news.json`): short, for players, ES/CA/EN. Below it, the technical `CHANGELOG.md` rendered in the app (`#/changelog`).
 - **Toast** at the bottom, **bottom nav** from two tabs, **light and dark** themes from `prefers-color-scheme` (tokens on `:root`).
-- **Safe areas** (`env(safe-area-inset-*)`), **reduced motion** (every animation off), **fluid sizes** (`clamp()`, `dvh`), and a
-  **compact layout** under `@media (max-height: 700px)`: an iPhone SE as an installed app is 667 px tall or less.
+- **Safe areas** (`env(safe-area-inset-*)`), **reduced motion** (every animation off), **fluid sizes** (`clamp()`, `dvh`), font sizes in
+  `rem`/`em` (so the player's text size reaches them), and whatever compact layout it takes to meet the **smallest supported screen** (section 10).
 - **Effects** live in `fx.js` and never change data. `App.calm()` says whether motion is reduced.
 
 ## 5. Storage
@@ -116,16 +116,29 @@ What every app has:
 - `scripts/test.mjs`: the pure logic. Pure files are UMD with no DOM (like `mix.js`), so Node requires them as they are. Every rule change gets a test.
 - `scripts/test-browser.mjs`: real Chrome. The intro (plays, never flashes the hub, a tap skips it, no replay on reload, `?intro`, reduced motion, not on a deep link),
   the language switch, each feature, the footer, What's new, mute, install help, the update flow with a real service worker, offline, and
-  nothing cut off at the sizes below in light and dark. Any page error or console error fails it.
+  the smallest supported screen (section 10) in light and dark. Any page error or console error fails it.
 
 `.github/workflows/test.yml` runs the kit check and `npm test` (headless Chrome, Ubuntu) on every push: the same file in every app.
 
 `scripts/audit.mjs <path>` checks any app against this page. Each check is `safe` (a tag, a file, a version, a doc: fixing it changes nothing a player sees)
 or `behaviour` (it changes what the player sees or how the app acts: fix it on purpose and test it in the browser).
 
-## 10. Sizes to check
-After any UI change: 320×568 and 390×844, light and dark. A landscape screen (a scoreboard) also 568×320 and 844×390.
-The main action is on screen without scrolling. No horizontal scroll at 320 px.
+## 10. Smallest supported screen
+Very small screens may be compromised; there is one clear floor instead.
+- **The floor: 360 × 640 CSS px in portrait, 640 × 360 in landscape.** That is the smallest common Android; every iPhone still sold is
+  larger. The first iPhone SE (320 × 568) is below the floor.
+- **At the floor and above, always:** no sideways scroll, nothing cut off or overlapping, every control reachable, nothing under a notch
+  or the home bar. Scrolling down is allowed.
+- **One screen:** at the floor with normal text size, a screen meant to be one screen (a game question, a scoreboard, a player) shows its
+  main action without scrolling, in portrait.
+- **Text size:** up to 130 % must hold at the floor, and up to 160 % at 390 × 844. Bigger text may scroll down, never sideways.
+- **Below the floor:** not supported and not tested. Do not block it either; the app may scroll or look cramped there.
+- **Test sizes, in every app's browser test:** 360 × 640, 390 × 844, 412 × 915, and in landscape 640 × 360 and 844 × 390, light and
+  dark. 375 × 667 may stay as an extra; 320-wide checks are no longer required. The skeleton's `scripts/test-browser.mjs` shows how
+  (`SIZES`, and the `text` option, which sets the browser's default font size like a text-size setting does). The audit's
+  `smallest-screen` check looks for 360 × 640 and 640 × 360 in the browser tests.
+
+After any UI change, look at it at 360 × 640 and 390 × 844, light and dark.
 
 ## 11. Tooling
 Node and Google Chrome only. Scripts that need a browser use `playwright-core` with `chromium.launch({ channel: 'chrome' })` (a dev dependency;
@@ -149,7 +162,7 @@ Commits use the GitHub noreply email in the repo-local git config, never a work 
 | What's new | `news.js` (eco, mellis); none (padel, gym, heladero) | `data/news.json` | JSON is checked by `validate.mjs` without running the app. |
 | Changelog headings | `## [x] - date` (padel); `## [x] — date` (gym, heladero) | `## [x.y.z] - YYYY-MM-DD` | Keep a Changelog's own form, and one form to check. |
 | Install help | one generic line (heladero, padel, gym); iPhone only (eco); none (mellis) | iPhone text on iPhone, menu text elsewhere | Each player sees the steps for their phone. |
-| Short screens | `max-height: 700px` (gym); 700–760 px (mellis); none (padel, heladero, eco) | `@media (max-height: 700px)` | An iPhone SE as an installed app has 667 px or less. |
+| Short screens | `max-height: 700px` (gym); 700–760 px (mellis); none (padel, heladero, eco) | one floor, 360×640 and 640×360, checked by the browser test (section 10); any media query that gets there | A floor that is tested beats a media query nobody checks. Below it the app may be cramped. |
 | PNG favicon | `icon-192.png` (padel, heladero); `favicon-32.png` (eco, mellis); none (gym) | `favicon-32.png` | Small and sharp in a tab. |
 | Maskable icon | `icon-512.png` reused (padel, gym, heladero); its own file (eco, mellis) | its own `maskable-512.png` | The favicon can fill its tile and the maskable one stays in the safe circle. |
 | Icon rasterizer | uv and resvg-py (padel, gym, heladero); by hand (eco, mellis) | Chrome through playwright-core | Node and Chrome only. |
@@ -194,6 +207,7 @@ checks the file and every place below, `--write` rewrites those places (only the
 | `seasons` | no | `false` turns costumes off; `{ "skip": ["summer"] }` leaves some out | `Kit.season` |
 | `costume` | no | where the costumes go on the mascot (one object, or a list for several heads) | `Kit.season`, `kit/tools/costumes.mjs` |
 | `backup` | no | `{ "keys": [...] }` only these, `{ "skip": [...] }` never these | `Kit.backup` |
+| `accept` | no | `{ "<audit check id>": "why, in one line" }`: a known difference from this page, accepted on purpose (storage keys that would need a migration, a hub's mascot inside its shared file) | `scripts/audit.mjs`: that check reports ACCEPTED with the reason, not FAIL |
 
 Generated places carry markers, `<!-- app.json: generated … -->` … `<!-- /app.json -->`: the head tags (theme-color, title, description, og and
 twitter tags) and the README header (`<h1>`, pitch, `▶ Play` line). Edit `app.json`, then `--write`; never edit inside the markers.

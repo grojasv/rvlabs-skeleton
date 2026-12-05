@@ -38,7 +38,8 @@
 .kit-more-btn, .kit-link-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .kit-more-sec + .kit-more-sec { margin-top: 16px; padding-top: 12px; border-top: 1.5px dashed var(--kit-muted, var(--muted, color-mix(in srgb, currentColor 55%, transparent))); }
 .kit-more-sec h3 { margin: 4px 0 6px; font-size: 1.05rem; }
-.kit-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--kit-danger, #ff3b6b); margin-left: 4px; vertical-align: 2px; }
+.kit-dot { display: inline-block; flex: none; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: var(--kit-danger, #ff3b6b);
+  margin: 0 0 0 4px; vertical-align: 2px; font-style: normal; }
 
 /* ---------- Your data (kit/backup.js) ---------- */
 .kit-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; }
@@ -55,8 +56,10 @@
 .btn.kit-danger, .kit-row .kit-danger:not(.btn) { background: var(--kit-danger, #e5383b); color: #fff; }
 .kit-btn[disabled] { opacity: 0.6; cursor: wait; }
 
-/* ---------- the voice picker (kit/speech.js): wraps under the Try button instead of running off the sheet ---------- */
-.kit-sp-pick { flex: 1 1 12em; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 7px 10px; font: inherit; font-weight: 700;
+/* ---------- the voice picker (kit/speech.js): wraps under the Try button instead of running off the sheet ----------
+ * width: 100% (a percentage) keeps the longest voice name out of the select's own minimum width, so even a box sized to its
+ * content (a grid, a fieldset, an inline-block) never grows past the screen for it; flex-basis still sets its size in the row. */
+.kit-sp-pick { flex: 1 1 12em; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 7px 10px; font: inherit; font-weight: 700;
   border: 2px solid var(--kit-edge, var(--edge, currentColor)); border-radius: 12px; background: var(--kit-card, var(--card, Canvas)); color: inherit;
   text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 .kit-sp-try { flex: none; max-width: 100%; }

@@ -1,5 +1,5 @@
 // Checks any RV Labs app against docs/CONVENTIONS.md: node scripts/audit.mjs <path-to-app> [--json]
-// One line per check: PASS, FAIL or N/A, its tag and a short reason. Tags:
+// One line per check: PASS, FAIL, ACPT (accepted: app.json "accept" says why) or N/A, its tag and a short reason. Tags:
 //   safe       mechanical: a tag, a file, a version check, a doc. Fixing it changes nothing a player sees.
 //   behaviour  changes what the player sees or how the app acts. Fix it on purpose, and test it in the browser.
 // It reads files only (no browser) and works on both layouts: single apps (app.js, style.css at the root) and hubs
@@ -294,12 +294,15 @@ check('fluid-sizing', 'behaviour', 'fluid sizes (clamp, dvh)', () => {
   const c = /clamp\(/.test(css), v = /\d(dvh|svh)\b/.test(css);
   return c && v ? PASS('clamp and dvh/svh') : FAIL(`${c ? '' : 'no clamp() '}${v ? '' : 'no dvh/svh'}`.trim());
 });
-check('short-screens', 'behaviour', 'a compact layout for short screens', () => {
-  const found = cssFiles.flatMap((f) => [...read(f).matchAll(/@media[^{]*max-height:\s*(\d+)px/g)].map((m) => [f, +m[1]]));
-  for (const m of allCss.matchAll(/@media[^{]*max-height:\s*(\d+)px/g)) if (!found.some(([, v]) => v === +m[1])) found.push(['<style>', +m[1]]);
-  if (!found.length) return FAIL('no max-height media query in any stylesheet');
-  const [f, v] = found.reduce((a, b) => (b[1] > a[1] ? b : a));
-  return v >= 700 ? PASS(`max-height: ${v}px (${f})`) : FAIL(`max-height: ${v}px (${f}) misses an iPhone SE as an installed app (use 700px)`);
+// The smallest supported screen (docs/CONVENTIONS.md § 10): the browser tests exercise the floor, 360×640 and 640×360.
+// A size counts written as [360, 640], { width: 360, height: 640 } or '360x640'. Nothing below the floor is asked for.
+const sizeIn = (t, w, h) => new RegExp(`\\[\\s*${w}\\s*,\\s*${h}\\s*[,\\]]|width:\\s*${w}\\s*,\\s*height:\\s*${h}\\b|['"\`]${w}x${h}['"\`]`).test(t);
+check('smallest-screen', 'safe', 'the browser tests cover the smallest supported screen (360×640, 640×360)', () => {
+  const tests = scripts.filter((f) => /test/.test(f) && drivesBrowser(f));
+  if (!tests.length) return FAIL('no browser test');
+  const text = tests.map(read).join('\n');
+  const miss = [[360, 640, 'portrait'], [640, 360, 'landscape']].filter(([w, h]) => !sizeIn(text, w, h)).map(([w, h, k]) => `${w}×${h} (${k})`);
+  return miss.length ? FAIL(`${tests.join(', ')} never use${tests.length > 1 ? '' : 's'} ${miss.join(' or ')}: add them to the sizes the screens are checked at`) : PASS(`${tests.join(', ')}: 360×640 and 640×360`);
 });
 check('toast', 'behaviour', 'a toast for short messages', () => (/toast/.test(code + css) ? PASS('present') : FAIL('missing')));
 check('bottom-nav', 'behaviour', 'bottom nav for the main screens', () => (/class="nav"|id="nav"|\.nav\b|bottom-nav|tabbar/.test(html + css) ? PASS('present') : NA('no bottom nav (needed only with two or more main screens)')));
@@ -348,17 +351,27 @@ check('ci-workflow', 'safe', 'CI runs the tests and the kit check on every push'
 });
 
 // ---------- run ----------
+// app.json "accept": { "<check id>": "why" } marks a known difference as accepted: that check reports ACCEPTED with the reason
+// (and what it found) instead of FAIL. An entry for a check that does not exist, or that passes, is a warning: remove it.
+const accept = appJson.json && appJson.json.accept && typeof appJson.json.accept === 'object' && !Array.isArray(appJson.json.accept) ? appJson.json.accept : {};
+const warnings = [];
 const results = checks.map(({ id, tag, title, fn }) => {
   let status, reason;
   try { [status, reason] = fn(); } catch (e) { [status, reason] = ['FAIL', `the check crashed: ${e.message}`]; }
+  const why = Object.hasOwn(accept, id) ? String(accept[id]) : null;
+  if (why != null && status === 'FAIL') return { id, tag, title, status: 'ACCEPTED', reason: `${why} (found: ${reason})`, accepted: why, found: reason };
+  if (why != null) warnings.push(`app.json accept "${id}": the check ${status === 'PASS' ? 'passes' : 'does not apply'} now, remove the entry`);
   return { id, tag, title, status, reason };
 });
+const ids = new Set(checks.map((c) => c.id));
+for (const id of Object.keys(accept)) if (!ids.has(id)) warnings.push(`app.json accept "${id}": no such check, remove the entry (checks: node scripts/audit.mjs <app> --json)`);
 const count = (s, tag) => results.filter((r) => r.status === s && (!tag || r.tag === tag)).length;
-const summary = { app: repo, path: dir, layout: hubLayout ? 'hub' : 'single', version: VERSION || null, pass: count('PASS'), fail: count('FAIL'), na: count('N/A'), failSafe: count('FAIL', 'safe'), failBehaviour: count('FAIL', 'behaviour') };
-if (asJson) console.log(JSON.stringify({ ...summary, checks: results }, null, 2));
+const summary = { app: repo, path: dir, layout: hubLayout ? 'hub' : 'single', version: VERSION || null, pass: count('PASS'), fail: count('FAIL'), accepted: count('ACCEPTED'), na: count('N/A'), failSafe: count('FAIL', 'safe'), failBehaviour: count('FAIL', 'behaviour'), warnings: warnings.length };
+if (asJson) console.log(JSON.stringify({ ...summary, checks: results, warnings }, null, 2));
 else {
   console.log(`${repo} (${summary.layout} layout, v${VERSION || '?'})`);
-  for (const r of results) console.log(`${r.status.padEnd(4)}  ${r.tag.padEnd(9)}  ${r.id.padEnd(24)} ${r.reason}`);
-  console.log(`\n${summary.pass} PASS, ${summary.fail} FAIL (${summary.failSafe} safe, ${summary.failBehaviour} behaviour), ${summary.na} N/A`);
+  for (const r of results) console.log(`${r.status === 'ACCEPTED' ? 'ACPT' : r.status.padEnd(4)}  ${r.tag.padEnd(9)}  ${r.id.padEnd(24)} ${r.reason}`);
+  for (const w of warnings) console.log(`WARN  ${w}`);
+  console.log(`\n${summary.pass} PASS, ${summary.fail} FAIL (${summary.failSafe} safe, ${summary.failBehaviour} behaviour), ${summary.accepted} ACCEPTED, ${summary.na} N/A${warnings.length ? `, ${warnings.length} warning(s)` : ''}`);
 }
 process.exitCode = summary.fail ? 1 : 0;

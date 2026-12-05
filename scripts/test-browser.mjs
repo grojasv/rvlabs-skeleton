@@ -1,8 +1,10 @@
 // The app in a real browser (Google Chrome through playwright-core): node scripts/test-browser.mjs
 // Needs `npm install` once (dev tooling only: the app itself has no dependencies) and Google Chrome.
 // Covers: the intro (plays, never flashes the hub, a tap skips it, no replay, ?intro, reduced motion), the language
-// switch, the example feature, the footer, What's new, mute and install help, the update flow and offline, and
-// that nothing is cut off at 320×568 and 390×844 in light and dark. Any page error fails the test.
+// switch, the example feature, the footer, What's new, mute and install help, the update flow and offline, and the
+// smallest supported screen (docs/CONVENTIONS.md § 10): nothing cut off at 360×640, 390×844, 412×915 and in landscape
+// 640×360 and 844×390, light and dark; the main action on screen without scrolling at 360×640; text at 130 % on 360×640
+// and 160 % on 390×844. Any page error fails the test.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +22,9 @@ const URL_ = server.url;
 const browser = await chromium.launch({ channel: 'chrome' });
 
 let passed = 0, failed = 0;
-async function test(name, { width = 390, height = 844, dark = false, motion = 'no-preference', sw = false, setup } = {}, fn) {
+// text: the player's text size in per cent (130 = 130 %): the browser's default font size, as a text-size setting sets it.
+// It reaches what the app sizes in rem/em (so the app writes its font sizes in rem/em, not px, on html and body).
+async function test(name, { width = 390, height = 844, dark = false, motion = 'no-preference', sw = false, setup, text = 100 } = {}, fn) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', reducedMotion: motion, locale: 'es-ES', hasTouch: true, serviceWorkers: sw ? 'allow' : 'block' });
   const page = await ctx.newPage();
   const errors = [];
@@ -36,11 +40,12 @@ async function test(name, { width = 390, height = 844, dark = false, motion = 'n
       window.__firstFrame = { intro: document.documentElement.classList.contains('kit-intro'), hubShown: !!top && getComputedStyle(top).visibility !== 'hidden' };
     });
   }, [STORE, setup]);
+  if (text !== 100) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * text / 100), fixed: Math.round(13 * text / 100) } });
   try {
     await fn(page, ctx);
     assert.deepEqual(errors, [], 'page errors');
     passed++;
-  } catch (e) { failed++; console.error(`✗ ${name} (${width}×${height}${dark ? ' dark' : ''})\n  ${e.message.split('\n').slice(0, 8).join('\n  ')}`); }
+  } catch (e) { failed++; console.error(`✗ ${name} (${width}×${height}${dark ? ' dark' : ''}${text !== 100 ? ` text ${text} %` : ''})\n  ${e.message.split('\n').slice(0, 8).join('\n  ')}`); }
   await ctx.close();
 }
 
@@ -84,27 +89,49 @@ async function clearOfNav(page, where) {
 }
 const SHELL = ['.top', '.brand', '.langs', '#muteBtn', '.foot .ver', '.nav a'];
 
-// ---------- every screen at both phone sizes, light and dark ----------
-for (const [width, height] of [[320, 568], [390, 844]]) for (const dark of [false, true]) {
-  await test('screens fit: hub, lab with a result, What\'s new, changelog', { width, height, dark }, async (page) => {
-    await hub(page);
-    await fits(page, [...SHELL, '.hero', '.mascot', '.bubble', '.lab-card', '.lab-card .btn', '#installBtn'], 'hub');
-    await clearOfNav(page, 'hub');
-    await page.locator('.nav a[href="#/lab"]').click();
-    await page.locator('.elements').waitFor();
-    await page.locator('[data-act=pick][data-id=earth]').click();
-    await page.locator('[data-act=pick][data-id=air]').click();
-    await page.locator('#mixBtn').click();
-    await page.locator('#result').waitFor();
-    await fits(page, [...SHELL, '.bench', '.slot', '.element', '#mixBtn', '#result', '.found li', '.toast'], 'lab after a mix');
-    await clearOfNav(page, 'lab');
-    await page.goto(`${URL_}#/news`);
-    await fits(page, [...SHELL, '.news li', '.news p'], 'What\'s new');
-    await page.locator('a[href="#/changelog"]').click();
-    await page.locator('#clog h3').first().waitFor();
-    await fits(page, [...SHELL, '#clog', '#clog li'], 'changelog');
-  });
+// ---------- the smallest supported screen (docs/CONVENTIONS.md § 10) ----------
+// The floor is 360×640 in portrait and 640×360 in landscape; 390×844 and 412×915 are the common phones. Below the floor nothing is tested.
+const SIZES = [[360, 640], [390, 844], [412, 915], [640, 360], [844, 390]];
+async function everyScreen(page) { // hub, lab with a result, What's new, changelog: nothing cut off, nothing sideways
+  await hub(page);
+  await fits(page, [...SHELL, '.hero', '.mascot', '.bubble', '.lab-card', '.lab-card .btn', '#installBtn'], 'hub');
+  await clearOfNav(page, 'hub');
+  await page.locator('.nav a[href="#/lab"]').click();
+  await page.locator('.elements').waitFor();
+  await page.locator('[data-act=pick][data-id=earth]').click();
+  await page.locator('[data-act=pick][data-id=air]').click();
+  await page.locator('#mixBtn').click();
+  await page.locator('#result').waitFor();
+  await fits(page, [...SHELL, '.bench', '.slot', '.element', '#mixBtn', '#result', '.found li', '.toast'], 'lab after a mix');
+  await clearOfNav(page, 'lab');
+  await page.goto(`${URL_}#/news`);
+  await fits(page, [...SHELL, '.news li', '.news p'], 'What\'s new');
+  await page.locator('a[href="#/changelog"]').click();
+  await page.locator('#clog h3').first().waitFor();
+  await fits(page, [...SHELL, '#clog', '#clog li'], 'changelog');
 }
+// The main action is on screen without scrolling: inside the viewport and above the bottom nav.
+async function onScreen(page, sel, where) {
+  const r = await page.evaluate((s) => {
+    const nav = document.getElementById('nav'), b = document.querySelector(s).getBoundingClientRect();
+    return { top: b.top, bottom: b.bottom, limit: nav && !nav.hidden ? nav.getBoundingClientRect().top : innerHeight, scrolled: scrollY };
+  }, sel);
+  assert.ok(r.scrolled === 0 && r.top >= 0 && r.bottom <= r.limit + 1, `${where}: ${sel} is not on screen without scrolling (${Math.round(r.top)} to ${Math.round(r.bottom)}, visible to ${Math.round(r.limit)})`);
+}
+for (const [width, height] of SIZES) for (const dark of [false, true]) {
+  await test('screens fit: hub, lab with a result, What\'s new, changelog', { width, height, dark }, everyScreen);
+}
+await test('text at 130 % on the floor: screens fit', { width: 360, height: 640, text: 130 }, everyScreen);
+await test('text at 160 % on 390×844: screens fit', { width: 390, height: 844, text: 160 }, everyScreen);
+await test('one screen at the floor: the hub\'s and the lab\'s main action show without scrolling', { width: 360, height: 640 }, async (page) => {
+  await hub(page);
+  await onScreen(page, '.lab-card .btn', 'hub');
+  await page.goto(`${URL_}#/lab`);
+  await page.locator('.elements').waitFor();
+  for (const id of ['earth', 'air']) await page.locator(`[data-act=pick][data-id=${id}]`).click();
+  await page.evaluate(() => scrollTo(0, 0));
+  await onScreen(page, '#mixBtn', 'lab');
+});
 
 // ---------- the intro ----------
 await test('intro: plays with no flash of the hub, a tap skips it, no replay, ?intro forces it, the hub works after', {}, async (page) => {
@@ -204,7 +231,10 @@ await test('shell: footer, What\'s new, mute, install help, mascot', {}, async (
   await page.evaluate((id) => localStorage.setItem(`${id}.newsSeen`, '0'), STORE); // as if a release came out since the last visit
   await page.reload();
   await page.locator('.news-card').waitFor();
-  assert.equal(await page.locator('.foot .dot').count(), 1, 'the footer marks the news');
+  assert.equal(await page.locator('.foot .kit-dot').count(), 1, 'the footer marks the news');
+  assert.equal(await page.locator('.foot .dot').count(), 0, 'with the kit\'s own class only, so an app\'s .dot never styles it');
+  const dot = await page.locator('.foot .kit-dot').evaluate((e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return [Math.round(r.width), Math.round(r.height), cs.borderRadius, cs.backgroundColor]; });
+  assert.deepEqual(dot, [8, 8, '50%', 'rgb(255, 59, 107)'], 'kit.css draws the dot by itself');
   await page.locator('.news-card').click();
   await page.locator('.news li').first().waitFor();
   assert.ok(await page.locator('.news li.kit-news-item').count() > 0 && !(await page.locator('.news li.card').count()), 'What\'s new entries carry the kit\'s own class, not the app\'s .card');
@@ -237,8 +267,8 @@ await test('costume: ?season= dresses Pip inside his own groups, follows a redra
   await page.waitForTimeout(100);
   assert.equal(await page.locator('.kit-costume').count(), 0, 'no costume when forced off');
 });
-for (const [width, height] of [[320, 568], [390, 844]]) for (const dark of [false, true]) {
-  await test('backup sheet fits', { width, height, dark }, async (page) => {
+for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [640, 360, 100], [390, 844, 160]]) for (const dark of [false, true]) {
+  await test('backup sheet fits', { width, height, dark, text }, async (page) => {
     await hub(page);
     await page.locator('.kit-more-btn').click();
     await page.locator('.kit-bk-export').waitFor();
@@ -439,14 +469,62 @@ await test('backup: collect() puts outside data in the file, restore() gets it b
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('test.restored'))), [{ db: [1, 2, 3] }, ID], 'restore() was awaited with the extra data');
   assert.deepEqual(await stored(page, 'found'), ['sea'], 'then localStorage was restored');
 });
-await test('voice picker: a long voice name wraps inside the sheet at 150 % text on a small phone', { width: 320, height: 568 }, async (page) => {
+await test('backup: accept() sees every chosen file first and may take it over (a shared journal); anything else goes on as usual', { setup: { found: ['sea'], lang: 'en' } }, async (page) => {
   await hub(page);
   await page.evaluate(() => {
-    document.body.style.fontSize = '24px';
+    window.seen = [];
+    Kit.backup.start({ accept: async (file, parsed, { box, close }) => {
+      window.seen.push([file.name, parsed && Object.keys(parsed).sort().join(), !!box]);
+      if (parsed && parsed.trip) { await new Promise((ok) => setTimeout(ok, 30)); close(); window.opened = parsed.trip; return true; }
+      if (parsed && parsed.boom) throw new Error('broken');
+    } });
+  });
+  await page.locator('.kit-more-btn').click();
+  const input = page.locator('.kit-bk-import input');
+  await input.setInputFiles({ name: 'trip.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'bitacora-journal', trip: { id: 7 } })) });
+  await page.waitForFunction(() => window.opened, null, { timeout: 2000 });
+  assert.deepEqual(await page.evaluate(() => window.opened), { id: 7 }, 'the app opened it as its own');
+  assert.equal(await page.locator('dialog.kit-sheet').count(), 0, 'close() closed the More sheet');
+  assert.equal(await page.locator('.kit-bk-confirm, .kit-bk-msg:not([hidden])').count(), 0, 'the kit neither asked nor complained');
+  assert.deepEqual(await stored(page, 'found'), ['sea'], 'nothing imported');
+  await page.locator('.kit-more-btn').click();
+  await input.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('not json') });
+  await page.waitForFunction(() => /not a RV Labs Skeleton copy/.test(document.querySelector('.kit-bk-msg').textContent), null, { timeout: 2000 });
+  await input.setInputFiles({ name: 'boom.json', mimeType: 'application/json', buffer: Buffer.from('{"boom":1}') });
+  await page.waitForFunction(() => window.seen.length === 3, null, { timeout: 2000 });
+  assert.match(await page.locator('.kit-bk-msg').innerText(), /not a RV Labs Skeleton copy/, 'a throwing accept() stops with the plain message');
+  const copy = { rvlabs: 'backup', app: ID, version: VERSION, date: '2026-12-05T10:00:00.000Z', data: { found: ['sun'] } };
+  await input.setInputFiles({ name: 'copy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(copy)) });
+  await page.locator('.kit-bk-confirm').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.seen), [['trip.json', 'app,trip', true], ['bad.json', null, true], ['boom.json', 'boom', true], ['copy.json', 'app,data,date,rvlabs,version', true]],
+    'accept() got each file, its JSON (null when not JSON) and the box');
+  await page.locator('.kit-bk-no').click();
+  const r = await page.evaluate(async () => {
+    const f = new File([JSON.stringify({ trip: { id: 8 } })], 't.json', { type: 'application/json' });
+    const skip = Kit.backup.importFile(f, null, { accept: false }); // straight to the kit: not a copy, says so
+    return [await skip, window.seen.length];
+  });
+  assert.deepEqual(r, [{ ok: false, error: 'shape' }, 4], '{ accept: false } skips the hook');
+});
+await test('voice picker: a long voice name wraps inside the sheet at 160 % text on the smallest phone', { width: 360, height: 640, text: 160 }, async (page) => {
+  await hub(page);
+  await page.evaluate(() => {
     const sh = Kit.sheet.open({ title: 'Voz' });
     sh.body.innerHTML = '<div class="kit-row"><select class="kit-sp-pick"><option>Automática: Microsoft Helena Online (Natural) - Spanish (Spain)</option></select><button type="button" class="btn small kit-btn kit-sp-try">🔈 Probar la voz</button></div>';
   });
-  await fits(page, ['.kit-sheet', '.kit-sp-pick', '.kit-sp-try'], 'voice picker at 150 %');
+  await fits(page, ['.kit-sheet', '.kit-sp-pick', '.kit-sp-try'], 'voice picker at 160 %');
+});
+await test('voice picker: in boxes sized to their content (a fieldset grid, an inline grid, a flex item) it never grows past the screen', { width: 360, height: 640, text: 160 }, async (page) => {
+  await hub(page);
+  await page.evaluate(() => {
+    const row = '<div class="kit-row"><select class="kit-sp-pick"><option>Automática: Microsoft Helena Online (Natural) - Spanish (Spain), a very long name</option></select><button type="button" class="btn small kit-btn kit-sp-try">🔈 Probar la voz</button></div>';
+    const box = document.createElement('section');
+    box.id = 'shrink';
+    box.innerHTML = `<fieldset style="border:0;margin:0;padding:0;display:grid;gap:8px"><legend>Voz</legend><div class="voice">${row}</div></fieldset>
+      <div style="display:inline-grid"><div>${row}</div></div><div style="display:flex"><div>${row}</div></div>`;
+    document.querySelector('main').prepend(box);
+  });
+  await fits(page, ['#shrink fieldset', '#shrink .kit-sp-pick', '#shrink .kit-sp-try'], 'voice picker in shrink-to-fit boxes at 160 %');
 });
 
 // ---------- updates and offline (a real service worker) ----------

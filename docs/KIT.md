@@ -147,6 +147,7 @@ const footer = Kit.footer.mount(document.getElementById('foot'), { news: { href:
 Kit.more.add({ id: 'about', order: 20, title: { es, ca, en }, render: (box, sheet) => { box.innerHTML = '…'; } });
 ```
 `news` can also be a `Kit.news` controller (the link opens its sheet). `install: false` or `more: false` leave those out.
+The unseen-news dot is `<i class="kit-dot">`, drawn whole by kit.css (since 1.2.1 it no longer also carries `dot`).
 - **It redraws itself on a language change** (it watches `<html lang>`, which `Kit.i18n` sets, as should any app's own switch):
   no `L.onChange(() => footer.render())` needed. `lang: false` turns that off; `footer.stop()` stops it. Call `render()` for anything
   else that changed (the news were seen, the data behind `before` changed).
@@ -165,7 +166,7 @@ Kit.footer.mount(gameFoot, { versionOnly: true });
 ```js
 Kit.backup.start({ describe: (data) => [`${data.log?.length || 0} ratings`] });   // adds "Your data" to the More sheet
 Kit.backup.start({ more: false, keys: [...] }); Kit.backup.section(el);              // an app with its own settings screen
-Kit.backup.open(); Kit.backup.exportFile(); Kit.backup.importFile(file);
+Kit.backup.open(); Kit.backup.exportFile(); Kit.backup.importFile(file, box, { accept: false });
 ```
 - **Export:** every key under the prefix (or `keys` from the call or `app.json` `backup`), minus `skip` (always `backupAt`, the kit's
   own note). On a phone that can share files it opens the share sheet; elsewhere it downloads `<id>-YYYY-MM-DD.json`. It saves when.
@@ -188,6 +189,18 @@ Kit.backup.open(); Kit.backup.exportFile(); Kit.backup.importFile(file);
   takes its place" (`bkCounts`), or "Nothing is saved on this phone yet: the copy goes in as it is" (`bkCountsEmpty`). An app that
   rewords `bkCounts` with `Kit.strings` keeps its own line in both cases (`{n}` and `{m}` are still there).
 - `describe(data, file)` gets the whole file as a second argument (for `extra`).
+- **A file of the app's own that is not a backup** (a shared journal, a level pack), option of `start()` since 1.2.1:
+  `accept: async (file, parsed, { box, close }) => …` sees every file the player chooses under Import, before the kit checks it. `parsed`
+  is its JSON, or `null` when it is not JSON; `box` is the section it was chosen in; `close()` closes the sheet that holds it. Return a
+  truthy value: the app took the file over and the kit stops there (no message, no confirmation). Return nothing or `false`: the kit
+  goes on as before. If it throws, the kit stops and shows `bkBadShape`. `importFile(file, box, { accept: false })` skips the hook,
+  for an app that hands a real backup to the kit from its own file picker.
+```js
+Kit.backup.start({ accept: async (file, parsed, { close }) => {
+  if (!Journal.isFile(parsed)) return;        // a backup (or anything else): the kit checks it and asks
+  close(); await Journal.open(file); return true;
+} });
+```
 ```js
 Kit.backup.start({
   collect: async () => ({ photos: await db.all('photos') }),
@@ -266,6 +279,19 @@ One small file at the app's root that says what the app is. The schema and its c
 and `README.md`, the manifest's names and colours, the intro's `data-id`). `scripts/og.mjs`, `scripts/make-icons.mjs` and `scripts/new-app.mjs`
 read it; `scripts/shelf.mjs` in the skeleton prints the rvlabs.app shelf (`projects.js`) from the apps' `app.json` files.
 
+**Accepted differences.** `accept` maps an audit check id to a one-line reason, for a difference from the conventions the owner has
+decided to keep:
+```json
+"accept": {
+  "storage-prefix": "data stays under heladero.; renaming needs a migration",
+  "mascot-file": "hub app: the mascot lives in shared/app.js"
+}
+```
+`scripts/audit.mjs` then reports that check as `ACPT` (`"status": "ACCEPTED"` in `--json`, with `accepted` and what it `found`) instead of
+FAIL, counts it apart (`accepted` in the summary), and exits 0 when nothing else fails. An entry for a check that does not exist, or
+for a check that passes (or does not apply) now, is printed as a warning (`warnings` in `--json`): remove it, so the list never rots.
+The check ids are the second column of the audit's output. Accept only what was decided on purpose; a FAIL you have not looked at is not one.
+
 ## Sync and the CI check
 
 ```sh
@@ -300,7 +326,7 @@ An app cannot see the skeleton, so the manifest that came with the copy is the p
 4. Delete the old copies **only after** their replacement is wired and tested: remove the function, then `grep` for its name and its
    storage keys across the repo (scripts and tests too) until nothing refers to it. Keep every storage key: the kit reads the same
    `lang`, `newsSeen`, `lastVersion` and `backupAt` keys under the same prefix, so players keep their data. Never rename the prefix.
-5. `npm test`, the audit from the skeleton, and a look at 320×568 and 390×844, light and dark.
+5. `npm test`, the audit from the skeleton, and a look at 360×640 and 390×844, light and dark.
 
 ### A hub (economics-game, laboratorio-mellis)
 The same, plus:
@@ -327,7 +353,7 @@ Two things an app **may see** right after the sync, before touching its own code
 - What's new entries lose the app's `.card` look (they are `kit-news-item` now, drawn by kit.css). Want it back: `itemClass: 'card'`.
 
 **Steps:** in the skeleton, `node scripts/sync.mjs ../<app>`; then in the app go through the list below, deleting each workaround the
-app has (`grep` for the pattern given), bump the app version (sw.js changes), `npm test`, the audit, and a look at 320×568 and 390×844,
+app has (`grep` for the pattern given), bump the app version (sw.js changes), `npm test`, the audit, and a look at 360×640 and 390×844,
 light and dark. A workaround that is not in the app needs nothing.
 
 | # | Module | What 1.2 fixes | The workaround you can delete | What to write instead |
@@ -349,3 +375,30 @@ light and dark. A workaround that is not in the app needs nothing.
 - An SVG without `xmlns` (Duro) still rains in the party: the kit adds it.
 - Apps that keep plain-string values (not JSON) round-trip through `raw` unchanged.
 - A tilted or translated head group: set `into` to that group and give the anchors in its own coordinates (heladero's `.hl-head` is centred on 0,0).
+
+## Upgrading from 1.2.0 to 1.2.1
+
+Backwards compatible: an app that only syncs keeps working. In the skeleton `node scripts/sync.mjs ../<app>`, then in the app:
+
+| # | Module | What 1.2.1 fixes or adds | The workaround you can delete | What to write instead |
+|---|---|---|---|---|
+| 1 | kit.css (`.kit-sp-pick`) | Inside a box sized to its content (a grid, a fieldset, an inline-block) the voice `<select>` still grew to its longest voice name and ran off the screen at large text. It now has `width: 100%`, so it can never be wider than its box. | padel-score: the `.voice-pick` grid workaround in `style.css` (`.voice-pick { display: grid; grid-template-columns: minmax(0, 1fr); … min-width: 0 }`, `.voice-pick .kit-row { … }`, `.voice-pick select { flex: 1 1 100%; … }`). Keep only what is the app's own look (the hint's colour and size), if anything. | Nothing. Check the settings screen at 360×640 with text at 160 %. |
+| 2 | footer.js | The unseen-news dot carried the plain class `dot` as well as `kit-dot`, so an app's own `.dot` rules styled it. | economics-game: the `.dot` reset written only for the footer (a rule that undoes the app's `.dot` inside `.kit-ver` / `.kit-news-link`). Tests that look for `.foot .dot` must look for `.kit-dot`. | Nothing; `.kit-dot` is drawn whole by kit.css. Restyle `.kit-dot` if you want another dot. |
+| 3 | backup.js | No way to take over a chosen file that is not a backup. | bitacora: the capture-phase `document.addEventListener('change', …, true)` in `app.js` that catches `.kit-bk-import input[type=file]`, stops the event and opens a journal file itself. | `Kit.backup.start({ …, accept: async (file, parsed, { close }) => { if (!App.journalFile.is(parsed)) return; close(); App.journalFile.open(file); return true; } })`. `share.js` may keep calling `Kit.backup.importFile(file)` for a full backup chosen on the first page (the hook returns nothing for it; or pass `{ accept: false }`). |
+| 4 | tools/app-json.mjs, scripts/audit.mjs | A known difference had no way to be marked as accepted, so the audit never came out clean. | Nothing to delete. | `app.json` `accept: { "<check id>": "why" }` (above, "Accepted differences"). The owner's decisions: `storage-prefix` in heladero-loco, laboratorio-mellis and economics-game (the storage names stay); `mascot-file` in economics-game and laboratorio-mellis (the mascot stays inside the shared app file). Write the reason in one plain line. |
+
+**The smallest supported screen** ([CONVENTIONS.md § 10](CONVENTIONS.md#10-smallest-supported-screen)): the floor is 360×640 in portrait
+and 640×360 in landscape; below it nothing is tested and nothing needs fixing. The audit's old `short-screens` check (a `max-height`
+media query around 700 px) is gone; the new `smallest-screen` check (safe) wants the floor in the app's browser tests. In each app:
+1. In the browser test (`scripts/test-browser.mjs`, or `test-phone.mjs`), check every screen at `[360, 640]`, `[390, 844]`, `[412, 915]`,
+   `[640, 360]` and `[844, 390]`, light and dark (the audit reads sizes written `[360, 640]`, `{ width: 360, height: 640 }` or `'360x640'`).
+   Replace the 320×568 and 568×320 runs (keeping 375×667 as an extra is fine).
+2. Text size: the same "nothing cut off, nothing sideways" check with text at 130 % on 360×640 and at 160 % on 390×844. Set it the way
+   the skeleton does: `(await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * pct / 100), fixed: Math.round(13 * pct / 100) } })`
+   before the page loads (it is the browser's text-size setting). It only reaches font sizes in `rem`/`em`: a `font: 16px …` on `html` or
+   `body` must become `1rem` (same size at 100 %).
+3. One screen: for each screen meant to be one screen (a game question, a scoreboard, a player), at 360×640 with normal text, assert its
+   main action is inside the viewport and above the bottom nav without scrolling (the skeleton's `onScreen()`).
+4. Fix what fails at the floor (the skeleton's top bar needed `flex-wrap: wrap` for 160 % text). A `max-height` media query kept only for
+   the old audit check can go, unless it is what makes the floor fit.
+5. Bump the app version (sw.js changes), `npm test`, and the audit from the skeleton: `smallest-screen` and `kit-current` pass.

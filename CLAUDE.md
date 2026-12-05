@@ -31,7 +31,7 @@ The shared parts are the RV Labs kit in `kit/` (`docs/KIT.md`): the skeleton is 
 - Everything that needs a user gesture (sound, speech) happens inside a tap.
 - Anything that must not be cut by an update reload calls `App.busy(true)` and then `App.busy(false)`.
 - Everything on the phone is in `localStorage` under `rvlabs-skeleton.*` through `App.store`.
-- Check 320×568 and 390×844, light and dark, after any UI change. Run with `npm start` (port 8770).
+- Smallest supported screen (conventions § 10): 360×640 portrait and 640×360 landscape. The browser test checks 360×640, 390×844, 412×915, 640×360 and 844×390, light and dark, text at 130 % on 360×640 and 160 % on 390×844. Look at 360×640 and 390×844 after any UI change. Run with `npm start` (port 8770).
 - Release: `VERSION` in `app.js`, a new section on top of `CHANGELOG.md` (Keep a Changelog + SemVer), `CACHE` in `sw.js` (`rvlabs-skeleton-<version>`),
   a line in `data/news.json` when a player would notice, new files in `SHELL`. All in the same commit as the change.
 - Icons and `docs/mascot.svg` come from `npm run icons`, the link preview from `npm run og`, `docs/phones.png` from `npm run shots`. Never edit them by hand; look at them after.

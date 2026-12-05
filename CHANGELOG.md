@@ -2,6 +2,24 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.4.1] - 2026-12-05
+### Added
+- **The smallest supported screen** (`docs/CONVENTIONS.md` § 10): one floor, 360 × 640 in portrait and 640 × 360 in landscape. The browser
+  test checks every screen at 360×640, 390×844, 412×915, 640×360 and 844×390, light and dark, with text at 130 % on the floor and 160 %
+  on 390×844, and that the hub's and the lab's main action show without scrolling at 360×640. The 320×568 runs are gone.
+- The audit's `smallest-screen` check (safe) replaces `short-screens`: the app's browser tests must use 360×640 and 640×360.
+- `app.json` `accept`: an audit check id and the reason a known difference is kept on purpose; the audit reports it as ACCEPTED, counts it
+  apart and exits 0 when nothing else fails. A stale entry (no such check, or the check passes) is a warning.
+
+### Changed
+- **Kit 1.2.1** (`docs/KIT.md`, "Upgrading from 1.2.0 to 1.2.1"):
+  - The voice picker never grows past its box, also inside a grid or fieldset sized to its content, at large text.
+  - The unseen-news dot carries only `kit-dot` (no more plain `dot`, which apps style for their own things).
+  - Backup takes `accept(file, parsed, { box, close })`: the app sees a chosen file first and may take it over (a shared journal).
+  - `kit/tools/app-json.mjs` knows the `accept` field.
+- Font sizes start from `1rem`, so the player's text size reaches them; the top bar wraps at large text instead of running off the screen.
+- Service worker cache `rvlabs-skeleton-0.4.1`.
+
 ## [0.4.0] - 2026-12-05
 ### Changed
 - **Kit 1.2.0** (`docs/KIT.md`, "Upgrading from 1.0 or 1.1 to 1.2"): the fixes and options the apps asked for when they moved onto the kit.

@@ -38,6 +38,8 @@ Then check that nothing broke: `npm test`.
 3. **Give the mascot its voice:** `data/lines.json`, the `hello` and `mascotLabel` strings in `app.js`, and the first news line.
 4. **Replace the example feature.** Delete `lab.js`, `mix.js`, `data/mixes.json`, their tests in `scripts/test.mjs`, their checks in `scripts/validate.mjs`
    and `scripts/test-browser.mjs`, and their lines in `sw.js` and `index.html`. Write your own screens the same way (see `docs/CONVENTIONS.md` § 4 in the skeleton).
+   Keep the size checks: every screen at the `SIZES` in `scripts/test-browser.mjs` (360×640 up to 412×915, landscape 640×360 and 844×390),
+   text at 130 % on 360×640 and 160 % on 390×844, and your one-screen screens' main action on screen at 360×640 (§ 10, the smallest supported screen).
 5. **Colours:** check the dark `--brand` in `style.css` and the intro layer's colours.
 6. **Docs:** `SPEC.md` (the plan and decisions), the summary at the top of `CLAUDE.md`, and the README's pitch, bullets and alt texts.
 7. **Images:** `npm run og`, and `npm run shots` once the app has real screens (change the screens in `scripts/shots.mjs`). Look at every PNG.

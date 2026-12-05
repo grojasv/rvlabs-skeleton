@@ -1,9 +1,13 @@
 /* RV Labs kit: backup and restore. Everything lives only on the phone, so the player can keep a copy in a file.
- *   Kit.backup.start({ id, name, version, prefix, keys, skip, describe, more = true, collect, beforeRestore, restore, icons, counts })
+ *   Kit.backup.start({ id, name, version, prefix, keys, skip, describe, more = true, accept, collect, beforeRestore, restore, icons, counts })
  *       Defaults come from Kit.ctx and app.json (id, name, prefix, backup.keys, backup.skip). keys: only these keys (without the prefix);
  *       default every key under the prefix. skip: keys never saved nor replaced (default: backupAt, the kit's own note).
  *       describe(data, file) → [lines]: what a file holds, in the player's words ("12 ratings"), shown before an import.
  *       more: adds the "Your data" section to the More sheet (Kit.more, from kit/footer.js).
+ *     A file that is not a backup but the app's own (a shared journal, a level pack):
+ *       accept(file, parsed, { box, close })   async; sees every chosen file first. parsed: its JSON, or null when it is not JSON.
+ *                  Return a truthy value: the app took it over, the kit stops (close() closes the sheet the section is in).
+ *                  Return nothing (or false): the kit goes on as usual. If it throws, the kit stops and shows bkBadShape.
  *     Data that does not live in localStorage (IndexedDB, the Cache API, a file of the app's):
  *       collect()                  async; whatever it returns (JSON) goes in the file as `extra`. Awaited before the file is written.
  *       beforeRestore(file)        async; awaited after the player says yes and before anything is written. false cancels.
@@ -17,7 +21,8 @@
  *   Kit.backup.open()               the same section in its own sheet (for an app with its own settings screen)
  *   Kit.backup.section(el)          draws the section into any element of the app's
  *   Kit.backup.exportFile()         writes the file: the share sheet on a phone that can share files, a download elsewhere
- *   Kit.backup.importFile(file)     reads a file, checks it, shows what it will replace, asks, restores and reloads
+ *   Kit.backup.importFile(file, box, { accept })   reads a file, lets accept() take it over, checks it, shows what it will
+ *                                   replace, asks, restores and reloads. { accept: false } skips the hook.
  * The file: { rvlabs: 'backup', app, kit, version, date, prefix, data: { key: value }, raw: { key: 'string' }, extra }. `data` holds the JSON
  * values; `raw` the few values an older app saved as plain strings, so a restore writes back exactly what was there.
  * A file from another app is never imported. An older file in the same shape ({ app, data }, with `at` for the date) is accepted too.
@@ -143,15 +148,28 @@
   }
 
   // Reads a file and, when it belongs here, shows what it will replace in `box` (or a sheet), then restores on "yes".
-  async function importFile(file, box) {
+  // { accept: false } skips the app's accept hook (an app that calls importFile from inside it, say).
+  async function importFile(file, box, { accept = true } = {}) {
     const x = o();
+    const fail = (msg) => {
+      play('oops');
+      const m = box && box.querySelector('.kit-bk-msg');
+      if (m) { m.textContent = msg; m.hidden = false; } else Kit.toast(msg);
+    };
     let obj = null;
     try { obj = JSON.parse(await file.text()); } catch (e) { /* not JSON */ }
+    if (accept && typeof x.accept === 'function') {
+      const close = () => { const d = box && box.closest && box.closest('dialog'); if (d && d.open) d.close(); };
+      let took;
+      try { took = await x.accept(file, obj, { box: box || null, close }); } catch (e) {
+        fail(Kit.t('bkBadShape', { name: x.name }));
+        return { ok: false, error: 'accept', cause: e };
+      }
+      if (took) return { ok: true, handled: took };
+    }
     const c = check(obj, { id: x.id });
     if (!c.ok) {
-      play('oops');
-      const msg = c.error === 'app' ? Kit.t('bkBadApp', { app: c.app, name: x.name }) : Kit.t('bkBadShape', { name: x.name });
-      if (box) { box.querySelector('.kit-bk-msg').textContent = msg; box.querySelector('.kit-bk-msg').hidden = false; } else Kit.toast(msg);
+      fail(c.error === 'app' ? Kit.t('bkBadApp', { app: c.app, name: x.name }) : Kit.t('bkBadShape', { name: x.name }));
       return { ok: false, error: c.error };
     }
     const p = plan(localStorage, obj, x);

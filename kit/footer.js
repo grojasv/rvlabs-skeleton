@@ -65,7 +65,7 @@
       const ver = `<span class="kit-ver-name">${esc(nm)} v${esc(v)}</span>`;
       if (versionOnly) { el.innerHTML = `${top}<p class="ver kit-ver">${ver}</p>`; return; }
       const newsLink = news
-        ? `<a class="kit-news-link" href="${esc(news.href || '#/news')}">${esc(Kit.t('news'))}${unseen() ? '<i class="dot kit-dot" aria-hidden="true"></i>' : ''}</a> · `
+        ? `<a class="kit-news-link" href="${esc(news.href || '#/news')}">${esc(Kit.t('news'))}${unseen() ? '<i class="kit-dot" aria-hidden="true"></i>' : ''}</a> · `
         : '';
       const moreBtn = more && sections.length ? `<button type="button" class="kit-more-btn">${esc(Kit.t('more'))}</button> · ` : '';
       const extra = [].concat(links || []).filter(Boolean).map((l, i) => (l.href

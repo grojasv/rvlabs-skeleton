@@ -1,6 +1,7 @@
 /* RV Labs Skeleton: a bright lab notebook. Graph paper, DOS blue ink, yellow and cyan from rvlabs.app,
-   chunky outlines and offset shadows. Tokens on :root, light and dark. Sizes are fluid (clamp, dvh), with a
-   compact layout for short screens (max-height: 700px: an iPhone SE as an installed app). */
+   chunky outlines and offset shadows. Tokens on :root, light and dark. Sizes are fluid (clamp, dvh), font sizes in rem/em (the
+   player's text size reaches them), and a compact layout for short screens, so the smallest supported screen (360 × 640) shows
+   each screen's main action without scrolling. */
 :root {
   --bg: #eef3ff;
   --ink: #14124a;
@@ -36,7 +37,7 @@
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; background: var(--bg); }
 body {
-  margin: 0; min-height: 100dvh; color: var(--ink); font: 16px/1.45 var(--font); overflow-x: hidden;
+  margin: 0; min-height: 100dvh; color: var(--ink); font: 1rem/1.45 var(--font); overflow-x: hidden;
   background-color: var(--bg);
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 22px 22px; background-attachment: fixed;
@@ -53,7 +54,7 @@ button { font: inherit; color: inherit; }
 .sec { font-size: 1.1rem; font-weight: 800; margin: 22px 0 10px; }
 
 /* ---------- top bar ---------- */
-.top { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 0 8px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 0 8px; } /* large text: the buttons go under the brand */
 .brand { font-weight: 900; font-size: clamp(1rem, 5.2vw, 1.35rem); text-decoration: none; margin-right: auto; white-space: nowrap; letter-spacing: -0.01em; }
 .brand b { background: var(--yellow); color: #0000a8; padding: 0 6px; border-radius: 6px; box-shadow: 2px 2px 0 var(--edge); }
 .icon-btn { border: 2px solid var(--edge); background: var(--card); border-radius: 999px; width: 38px; height: 38px; flex: none; font-size: 1.05rem; box-shadow: 2px 2px 0 var(--edge); cursor: pointer; padding: 0; }
@@ -149,7 +150,6 @@ button { font: inherit; color: inherit; }
 .foot .ver a:hover { text-decoration: underline; }
 .foot .lab { opacity: 0.75; } /* the quiet RV Labs link: never louder than the app */
 .install-help { max-width: 34ch; margin-inline: auto; }
-.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff3b6b; margin-left: 4px; vertical-align: 2px; }
 .toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; width: min(92vw, 440px);
   display: flex; align-items: center; gap: 10px; background: var(--card); border: 2.5px solid var(--edge); border-radius: 16px; box-shadow: var(--pop); padding: 8px 12px; font-weight: 800; }
 .toast.show { animation: toast-in 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
@@ -184,7 +184,7 @@ button { font: inherit; color: inherit; }
 .fx-bubble, .fx-star { position: fixed; z-index: 40; pointer-events: none; width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 2px solid var(--edge); }
 .fx-star { border-radius: 2px; transform: rotate(45deg); }
 
-/* ---------- short screens: an iPhone SE as an installed app (568 to 667 px tall) ---------- */
+/* ---------- short screens: the floor is 360 × 640 (and an installed app loses no bar, a browser tab does) ---------- */
 @media (max-height: 700px) {
   .top { padding-bottom: 4px; }
   .hero { margin: 2px 0 10px; }

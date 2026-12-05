@@ -40,6 +40,7 @@ export const schema = [
   ['seasons', false, (v) => typeof v === 'boolean' || (isObj(v) && (v.skip == null || Array.isArray(v.skip))), 'false turns costumes off; { skip: ["summer"] } leaves some out'],
   ['costume', false, (v) => isObj(v) || (Array.isArray(v) && v.every(isObj)), 'where the kit puts seasonal accessories on the mascot (kit/season.js; docs/KIT.md)'],
   ['backup', false, (v) => isObj(v) && (v.keys == null || (Array.isArray(v.keys) && v.keys.every(str))) && (v.skip == null || (Array.isArray(v.skip) && v.skip.every(str))), '{ keys: only these (default every key under the prefix), skip: never these }'],
+  ['accept', false, (v) => isObj(v) && Object.entries(v).every(([k, r]) => /^[a-z][a-z0-9-]*$/.test(k) && str(r)), '{ "<audit check id>": "why this difference is accepted, one line" }: scripts/audit.mjs reports those checks as ACCEPTED'],
 ];
 const KNOWN = new Set([...schema.map(([k]) => k), '$comment']);
 
