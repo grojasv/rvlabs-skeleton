@@ -24,7 +24,9 @@ const browser = await chromium.launch({ channel: 'chrome' });
 let passed = 0, failed = 0;
 // text: the player's text size in per cent (130 = 130 %): the browser's default font size, as a text-size setting sets it.
 // It reaches what the app sizes in rem/em (so the app writes its font sizes in rem/em, not px, on html and body).
+// ONLY=<regular expression> runs only the tests whose name matches (while working on one feature).
 async function test(name, { width = 390, height = 844, dark = false, motion = 'no-preference', sw = false, setup, text = 100 } = {}, fn) {
+  if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', reducedMotion: motion, locale: 'es-ES', hasTouch: true, serviceWorkers: sw ? 'allow' : 'block' });
   const page = await ctx.newPage();
   const errors = [];
@@ -526,6 +528,194 @@ await test('voice picker: in boxes sized to their content (a fieldset grid, an i
   });
   await fits(page, ['#shrink fieldset', '#shrink .kit-sp-pick', '#shrink .kit-sp-try'], 'voice picker in shrink-to-fit boxes at 160 %');
 });
+
+// ---------- kit 1.3: the sound identity (kit/sound.js) ----------
+// Counts what Web Audio is asked to make and what the phone is asked to vibrate (Linux Chrome has no vibration: a stub records it).
+const audioProbe = () => {
+  window.__osc = 0; window.__vib = [];
+  const A = window.AudioContext;
+  if (A) { const make = A.prototype.createOscillator; A.prototype.createOscillator = function () { window.__osc++; return make.call(this); }; }
+  Object.defineProperty(Navigator.prototype, 'vibrate', { configurable: true, value(p) { window.__vib.push(p); return true; } });
+};
+const probe = (page) => page.evaluate(() => ({ osc: window.__osc, vib: window.__vib.length, last: window.__vib[window.__vib.length - 1] || null }));
+await test('sound: nothing before the first tap; a tap on Pip plays his jingle and vibrates with a pattern; ordinary taps stay silent', { setup: { mute: false } }, async (page) => {
+  await page.addInitScript(audioProbe);
+  await hub(page);
+  assert.equal(await page.evaluate(() => Kit.sound.play('success')), 0, 'no sound before a gesture');
+  assert.deepEqual(await probe(page), { osc: 0, vib: 0, last: null });
+  await page.locator('#heroMascot').click();
+  await page.waitForFunction(() => window.__osc > 0, null, { timeout: 2000 });
+  const after = await probe(page);
+  assert.ok(after.osc >= 6, `the jingle scheduled its notes (${after.osc} oscillators)`);
+  assert.ok(Array.isArray(after.last) && after.last.length >= 3 && after.last.every((x) => x > 0), `vibrated with a pattern (${JSON.stringify(after.last)})`);
+  assert.ok(await page.evaluate(() => Kit.sound.unlocked && Kit.sound.context.state === 'running'), 'the tap started the AudioContext');
+  assert.ok(await page.evaluate(() => Kit.sound.left()) > 0, 'the voice knows how long to wait');
+  await page.locator('.nav a[href="#/lab"]').click();
+  const before = (await probe(page)).osc;
+  await page.locator('[data-act=pick][data-id=water]').click();
+  await page.locator('.langs [data-lang=en]').click();
+  assert.equal((await probe(page)).osc, before, 'picking an element or a language makes no sound');
+  await page.locator('[data-act=pick][data-id=fire]').click();
+  await page.locator('#mixBtn').click();
+  assert.ok((await probe(page)).osc > before, 'a discovery is a moment: success');
+});
+await test('sound: muted means silent and still; the app\'s own vibration setting may still vibrate; never over the voice', { setup: { mute: false } }, async (page) => {
+  await page.addInitScript(audioProbe);
+  await hub(page);
+  await page.locator('.lab-card .btn').click(); // the first gesture
+  await page.locator('#muteBtn').click(); // muted now
+  const m = await probe(page);
+  assert.equal(await page.evaluate(() => Kit.sound.play('win')), 0);
+  assert.deepEqual(await probe(page), m, 'muted: no sound, no vibration');
+  await page.evaluate(() => Kit.sound.start({ vibrate: () => true })); // the app asks for vibration on its own
+  assert.equal(await page.evaluate(() => Kit.sound.play('error')), 0);
+  const v = await probe(page);
+  assert.equal(v.osc, m.osc, 'still no sound');
+  assert.equal(v.vib, m.vib + 1, 'but the vibration the app asked for separately');
+  await page.evaluate(() => Kit.sound.start({ vibrate: true }));
+  await page.locator('#muteBtn').click(); // sound on
+  await page.evaluate(() => Object.defineProperty(Kit.speech, 'talking', { configurable: true, get: () => true }));
+  const t0 = (await probe(page)).osc;
+  assert.equal(await page.evaluate(() => Kit.sound.play('jingle')), 0, 'a jingle never talks over a line');
+  assert.equal((await probe(page)).osc, t0);
+  assert.ok(await page.evaluate(() => Kit.sound.play('jingle', { overSpeech: true })) > 0, 'unless the app asks');
+});
+await test('sound: the sounds page plays every sound of the palette', { setup: { mute: false } }, async (page) => {
+  await page.addInitScript(audioProbe);
+  await hub(page);
+  await page.locator('.nav a[href="#/lab"]').click();
+  await page.locator('a[href="#/sounds"]').click();
+  await page.locator('.sound-btn').first().waitFor();
+  const names = await page.locator('.sound-btn').evaluateAll((els) => els.map((e) => e.dataset.name));
+  assert.deepEqual(names.sort(), ['error', 'jingle', 'notice', 'pop', 'success', 'win']);
+  for (const n of names) {
+    const before = (await probe(page)).osc;
+    await page.locator(`.sound-btn[data-name=${n}]`).click();
+    assert.ok((await probe(page)).osc > before, `${n} plays`);
+  }
+  await fits(page, [...SHELL, '.sound-btn'], 'sounds page');
+});
+await test('sound: no Web Audio at all is a silent no-op, never an error', {}, async (page) => {
+  await page.addInitScript(() => { delete window.AudioContext; delete window.webkitAudioContext; });
+  await hub(page);
+  await page.locator('#muteBtn').click();
+  await page.locator('#heroMascot').click();
+  assert.equal(await page.evaluate(() => Kit.sound.play('win')), 0);
+});
+
+// ---------- kit 1.3: share cards (kit/share.js) ----------
+// What a card looks like, read back from its PNG: size, colours, and whether the mascot's box holds a drawing.
+const readCard = (page, opts) => page.evaluate(async (o) => {
+  const c = await Kit.share.card(o);
+  const head = new Uint8Array(await c.blob.slice(0, 8).arrayBuffer());
+  const bmp = await createImageBitmap(c.blob);
+  const cv = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height });
+  const g = cv.getContext('2d'); g.drawImage(bmp, 0, 0);
+  const px = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3)).join();
+  const colours = new Set();
+  for (let y = 5; y < bmp.height; y += 37) for (let x = 5; x < bmp.width; x += 37) colours.add(px(x, y));
+  let inked = 0, total = 0;
+  const m = c.layout.mascot;
+  if (m) { const bg = px(3, Math.round(m.y + m.h / 2)); for (let y = m.y; y < m.y + m.h; y += 9) for (let x = m.x; x < m.x + m.w; x += 9) { total++; if (px(x, y) !== bg) inked++; } }
+  // every line, measured with the font it was drawn in, is inside the card's margins and above the footer
+  const gm = c.canvas.getContext('2d'), out = [];
+  for (const b of c.layout.blocks) for (const l of b.lines) {
+    gm.font = `${b.weight} ${b.size.toFixed(1)}px ${getComputedStyle(document.body).fontFamily}`;
+    const w = gm.measureText(l.text).width;
+    if (w > c.layout.inner + 1 || l.y + b.size / 2 > c.layout.band.y) out.push(`${b.kind} «${l.text}» ${Math.round(w)} > ${c.layout.inner}`);
+  }
+  return { png: Array.from(head).join() === '137,80,78,71,13,10,26,10', type: c.blob.type, w: bmp.width, h: bmp.height, colours: colours.size,
+    mascot: m ? inked / total : 0, cut: out, fits: c.layout.fits, k: c.layout.k, text: c.text, name: c.name, lines: c.layout.blocks.flatMap((b) => b.lines.map((l) => l.text)) };
+}, opts);
+await test('share: a card is a PNG of the asked size, not blank, with Pip drawn and the app\'s footer, in every size', {}, async (page) => {
+  await hub(page);
+  for (const [size, w, h] of [[undefined, 1080, 1350], ['square', 1080, 1080], ['story', 1080, 1920]]) {
+    const r = await readCard(page, { title: 'Mi laboratorio', value: '7/10', label: 'descubrimientos', lines: ['💧 Vapor', '🌋 Lava'], size });
+    assert.ok(r.png && r.type === 'image/png', 'a PNG');
+    assert.deepEqual([r.w, r.h], [w, h], `${size || 'portrait'}: the asked size`);
+    assert.ok(r.colours >= 6, `not blank (${r.colours} colours)`);
+    assert.ok(r.mascot > 0.15, `Pip is drawn (${Math.round(r.mascot * 100)} % of his box)`);
+    assert.deepEqual(r.cut, [], 'nothing cut');
+  }
+  const r = await readCard(page, { title: { es: 'Hola', ca: 'Hola', en: 'Hello' }, value: '1' });
+  assert.match(r.text, /^Hola: 1\nJuega tú también en RV Labs Skeleton: https:\/\/grojasv\.github\.io\/rvlabs-skeleton\/$/, 'the text in the app\'s language, with the address');
+  assert.equal(r.name, 'rvlabs-skeleton-share.png');
+});
+for (const dark of [false, true]) await test('share: long text still fits (it wraps and shrinks, never cut), light and dark, with today\'s costume', { dark }, async (page) => {
+  await hub(page, `${URL_}?season=christmas`);
+  const long = 'Un titular larguísimo que no cabe de ninguna manera en una sola línea de la tarjeta y que sigue y sigue';
+  const r = await readCard(page, { title: long, value: '12345678901234567890', label: 'puntos de experiencia acumulados', lines: Array(4).fill('Una línea bastante larga que tendrá que partirse en dos o más trozos para caber'), size: 'square' });
+  assert.ok(r.fits, 'it fits');
+  assert.deepEqual(r.cut, []);
+  assert.equal(r.lines.join(' ').replace(/\s+/g, ''), [long, '12345678901234567890', 'puntos de experiencia acumulados', ...Array(4).fill('Una línea bastante larga que tendrá que partirse en dos o más trozos para caber')].join('').replace(/\s+/g, ''), 'every word is on the card');
+  assert.ok(r.mascot > 0.1, 'Pip is still there');
+});
+await test('share: with no navigator.share (GitHub\'s Linux Chrome) Save downloads the image and copies the text', {}, async (page) => {
+  await page.addInitScript(() => {
+    delete Navigator.prototype.share; delete Navigator.prototype.canShare;
+    window.__copied = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s) => { window.__copied.push(s); } } });
+  });
+  await hub(page);
+  await page.locator('.langs [data-lang=en]').click();
+  await page.goto(`${URL_}#/lab`);
+  for (const id of ['water', 'fire']) await page.locator(`[data-act=pick][data-id=${id}]`).click();
+  await page.locator('#mixBtn').click();
+  await page.locator('.share-btn').click();
+  await page.locator('.kit-sh-img').waitFor();
+  assert.equal(await page.locator('.kit-sh-share').count(), 0, 'no Share button where the browser cannot share');
+  assert.equal(await page.locator('.kit-sh-hint').innerText(), 'This is what you send:');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.kit-sh-save').click()]);
+  assert.equal(dl.suggestedFilename(), 'rvlabs-skeleton-share.png');
+  const buf = readFileSync(await dl.path());
+  assert.deepEqual([buf.readUInt32BE(16), buf.readUInt32BE(20)], [1080, 1350], 'the downloaded PNG');
+  await page.locator('.kit-sh-msg:not([hidden])').waitFor();
+  assert.match(await page.locator('.kit-sh-msg').innerText(), /Image saved and text copied/);
+  const copied = await page.evaluate(() => window.__copied);
+  assert.equal(copied.length, 1);
+  assert.match(copied[0], /^My lab with Pip: 1\/10 discoveries\n♨️ Steam\nPlay it too on RV Labs Skeleton: https:\/\/grojasv\.github\.io\/rvlabs-skeleton\/$/);
+  assert.equal(await page.evaluate(async () => { const c = await Kit.share.card({ title: 'x' }); return Kit.share.send(c); }), 'saved', 'send() takes the same fallback');
+});
+await test('share: where the phone can share files, Share sends the PNG through navigator.share', {}, async (page) => {
+  await page.addInitScript(() => {
+    window.__shared = [];
+    Object.defineProperty(Navigator.prototype, 'canShare', { configurable: true, value: (d) => !!(d && d.files && d.files.length) });
+    Object.defineProperty(Navigator.prototype, 'share', { configurable: true, value: async (d) => { window.__shared.push({ files: (d.files || []).map((f) => [f.name, f.type, f.size]), text: d.text, url: d.url }); } });
+  });
+  await hub(page);
+  await page.goto(`${URL_}#/lab`);
+  for (const id of ['earth', 'air']) await page.locator(`[data-act=pick][data-id=${id}]`).click();
+  await page.locator('#mixBtn').click();
+  await page.locator('.share-btn').click();
+  await page.locator('.kit-sh-share:not([disabled])').click();
+  await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 3000 });
+  const [s] = await page.evaluate(() => window.__shared);
+  assert.equal(s.files.length, 1);
+  assert.deepEqual(s.files[0].slice(0, 2), ['rvlabs-skeleton-share.png', 'image/png']);
+  assert.ok(s.files[0][2] > 20000, 'a real image');
+  assert.match(s.text, /rvlabs-skeleton/);
+  await page.locator('dialog.kit-sheet').waitFor({ state: 'detached' });
+  const text = await page.evaluate(async () => {
+    window.__shared = [];
+    Object.defineProperty(Navigator.prototype, 'canShare', { configurable: true, value: () => false });
+    const c = await Kit.share.card({ title: 'x', value: '1' });
+    return [await Kit.share.send(c), window.__shared[0]];
+  });
+  assert.equal(text[0], 'text', 'no file sharing: the text and the link');
+  assert.deepEqual([text[1].files, text[1].url], [[], 'https://grojasv.github.io/rvlabs-skeleton/']);
+});
+for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844, 160], [640, 360, 100]]) for (const dark of [false, true]) {
+  await test('share sheet fits', { width, height, dark, text }, async (page) => {
+    await hub(page);
+    await page.goto(`${URL_}#/lab`);
+    for (const id of ['water', 'water']) await page.locator(`[data-act=pick][data-id=${id}]`).click();
+    await page.locator('#mixBtn').click();
+    await page.locator('.share-btn').click();
+    await page.locator('.kit-sh-img').waitFor();
+    await page.locator('.kit-sh-img').evaluate((img) => img.decode());
+    await fits(page, ['.kit-sheet', '.kit-sh-hint', '.kit-sh-img', '.kit-sh-save'], 'share sheet');
+  });
+}
 
 // ---------- updates and offline (a real service worker) ----------
 await test('updates: no reload on first install, waits while busy, reloads once, works offline', { sw: true }, async (page, ctx) => {

@@ -1,0 +1,96 @@
+# Keeps this app's RV Labs kit up to date by itself (the skeleton's docs/KIT.md, "Kit updates by themselves").
+# Every day and on demand: when grojasv/rvlabs-skeleton has a newer kit with the same major version (at its newest commit whose
+# tests passed), it syncs it, bumps the app's patch version (VERSION, the sw.js cache, a CHANGELOG.md entry "Kit x.y.z"), runs
+# the kit check and npm test, and only if everything passes commits and pushes to main as github-actions[bot]; GitHub Pages then
+# publishes it. If anything fails, nothing is pushed and this run fails (GitHub emails the owner). A new major kit is never
+# applied by itself: the run ends with a notice. In the skeleton itself it finds nothing to do.
+# The same file in every RV Labs app: node scripts/sync.mjs --workflow <app> in the skeleton installs or updates it.
+name: Kit update
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write   # commit and push the update
+  pages: write      # ask GitHub Pages for a build if the push did not start one
+  actions: write    # keep this schedule switched on (GitHub switches schedules off after 60 days without activity)
+concurrency:
+  group: kit-update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash   # with pipefail: a failing step is never hidden by a pipe
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SKELETON: grojasv/rvlabs-skeleton
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: The skeleton, at its newest commit with passing tests
+        run: |
+          sha=$(gh run list -R "$SKELETON" -w test.yml -b main -s success -L 1 --json headSha --jq '.[0].headSha')
+          if [ -z "$sha" ]; then echo "::error::No passing test run on $SKELETON main to update from"; exit 1; fi
+          git clone -q "https://github.com/$SKELETON" "$RUNNER_TEMP/skeleton"
+          git -C "$RUNNER_TEMP/skeleton" checkout -q "$sha"
+          echo "SKELETON_SHA=$sha" >> "$GITHUB_ENV"
+      - name: Compare the kits
+        id: plan
+        run: |
+          node "$RUNNER_TEMP/skeleton/scripts/kit-update.mjs" . --plan | tee -a "$GITHUB_OUTPUT"
+      - name: A new major kit is never applied by itself
+        if: steps.plan.outputs.action == 'major'
+        run: |
+          msg="This app has kit ${{ steps.plan.outputs.from }}; the skeleton has ${{ steps.plan.outputs.to }}. A new major version changes what an app must do: follow the skeleton's docs/KIT.md (Upgrading) by hand."
+          echo "::notice title=Kit ${{ steps.plan.outputs.to }} is out::$msg"
+          echo "### Kit ${{ steps.plan.outputs.to }} is out, not applied" >> "$GITHUB_STEP_SUMMARY"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+      - name: Sync the kit and bump the version
+        id: apply
+        if: steps.plan.outputs.action == 'update'
+        run: |
+          node "$RUNNER_TEMP/skeleton/scripts/kit-update.mjs" . | tee -a "$GITHUB_OUTPUT"
+          git status --short
+      - name: Kit check (kit/ matches kit/MANIFEST.json)
+        if: steps.plan.outputs.action == 'update'
+        run: node kit/tools/check.mjs
+      - if: steps.plan.outputs.action == 'update'
+        run: npm ci
+      - name: Google Chrome
+        if: steps.plan.outputs.action == 'update'
+        run: google-chrome --version || npx playwright-core install --with-deps chrome
+      - name: The app's tests, with the new kit
+        if: steps.plan.outputs.action == 'update'
+        run: npm test
+      - name: Publish (commit and push to main)
+        id: push
+        if: steps.plan.outputs.action == 'update'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- kit ${{ steps.apply.outputs.files }}
+          git commit -q -m "${{ steps.apply.outputs.version }}: kit ${{ steps.plan.outputs.to }}, updated by itself" \
+            -m "Kit ${{ steps.plan.outputs.from }} → ${{ steps.plan.outputs.to }} from $SKELETON@$SKELETON_SHA. The kit check and npm test passed in this run."
+          git push origin HEAD:main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "### Kit ${{ steps.plan.outputs.to }} is live as ${{ steps.apply.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Make sure GitHub Pages publishes it
+        if: steps.plan.outputs.action == 'update'
+        run: |
+          sha=${{ steps.push.outputs.sha }}
+          for i in $(seq 1 12); do
+            if gh api "repos/$GITHUB_REPOSITORY/pages/builds" --jq '.[].commit' | grep -q "$sha"; then echo "GitHub Pages is publishing $sha"; exit 0; fi
+            sleep 10
+          done
+          echo "No Pages build for $sha after two minutes: asking for one"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '"Pages build: " + .status'
+      - name: Keep this schedule switched on
+        if: always()
+        run: |
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/kit-update.yml/enable" && echo "kit-update.yml stays enabled" || echo "::warning::Could not re-enable kit-update.yml"

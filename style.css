@@ -134,6 +134,9 @@ button { font: inherit; color: inherit; }
 .found { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 92px), 1fr)); gap: 8px; }
 .found li { border: 2px dashed var(--muted); border-radius: 14px; padding: 8px 4px; text-align: center; font-size: 0.8rem; font-weight: 700; color: var(--muted); display: flex; flex-direction: column; align-items: center; }
 .found li span { font-size: 1.5rem; line-height: 1.2; font-weight: 900; }
+.sounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 10px; margin-top: 14px; }
+.sound-btn { justify-content: center; }
+.lab-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin-top: 16px; }
 .found li.on { border: 2px solid var(--edge); background: var(--card); color: var(--ink); }
 
 /* ---------- What's new ---------- */

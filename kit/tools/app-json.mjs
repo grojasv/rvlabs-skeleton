@@ -12,6 +12,10 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+// The jingle format and the timbres live in kit/sound.js (one parser for the browser and this check).
+const Sound = createRequire(import.meta.url)('../sound.js');
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const LANGS = ['es', 'ca', 'en'];
@@ -40,6 +44,7 @@ export const schema = [
   ['seasons', false, (v) => typeof v === 'boolean' || (isObj(v) && (v.skip == null || Array.isArray(v.skip))), 'false turns costumes off; { skip: ["summer"] } leaves some out'],
   ['costume', false, (v) => isObj(v) || (Array.isArray(v) && v.every(isObj)), 'where the kit puts seasonal accessories on the mascot (kit/season.js; docs/KIT.md)'],
   ['backup', false, (v) => isObj(v) && (v.keys == null || (Array.isArray(v.keys) && v.keys.every(str))) && (v.skip == null || (Array.isArray(v.skip) && v.skip.every(str))), '{ keys: only these (default every key under the prefix), skip: never these }'],
+  ['sound', false, (v) => !Sound.check(v).length, '{ jingle: { notes, tempo, wave }, timbre, transpose }: the mascot\'s jingle and the timbre of the shared sounds (kit/sound.js; docs/KIT.md)'],
   ['accept', false, (v) => isObj(v) && Object.entries(v).every(([k, r]) => /^[a-z][a-z0-9-]*$/.test(k) && str(r)), '{ "<audit check id>": "why this difference is accepted, one line" }: scripts/audit.mjs reports those checks as ACCEPTED'],
 ];
 const KNOWN = new Set([...schema.map(([k]) => k), '$comment']);
@@ -49,7 +54,7 @@ export function problems(j) {
   if (!isObj(j)) return ['app.json is not a JSON object'];
   for (const [k, req, ok, what] of schema) {
     if (j[k] == null) { if (req) out.push(`app.json: ${k} is missing (${what})`); continue; }
-    if (!ok(j[k], j)) out.push(`app.json: ${k} is not valid (${what})`);
+    if (!ok(j[k], j)) out.push(k === 'sound' ? Sound.check(j[k]).map((x) => `app.json: ${x}`).join('\n') : `app.json: ${k} is not valid (${what})`);
   }
   for (const k of Object.keys(j)) if (!KNOWN.has(k)) out.push(`app.json: unknown field ${k}`);
   return out;

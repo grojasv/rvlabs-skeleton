@@ -56,7 +56,9 @@ function files(dir) {
   });
 }
 // Files that only make sense in the skeleton: the standard and the tools that apply it live there.
-const REMOVE = ['docs/CONVENTIONS.md', 'docs/NEW-APP.md', 'scripts/new-app.mjs', 'scripts/audit.mjs', 'scripts/sync.mjs', 'scripts/shelf.mjs', 'docs/KIT.md'];
+const REMOVE = ['docs/CONVENTIONS.md', 'docs/NEW-APP.md', 'scripts/new-app.mjs', 'scripts/audit.mjs', 'scripts/sync.mjs', 'scripts/kit-update.mjs', 'scripts/shelf.mjs', 'docs/KIT.md'];
+// Copied as they are: the kit-update workflow names the skeleton it updates from, and must stay the skeleton's, byte for byte.
+const KEEP = ['.github/workflows/kit-update.yml'];
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const today = new Date().toISOString().slice(0, 10);
 
@@ -66,7 +68,7 @@ function edit(file, fn) {
   const after = fn(before);
   if (after !== before) changed.set(file, after);
 }
-const all = files(root).filter((f) => !REMOVE.includes(relative(root, f)));
+const all = files(root).filter((f) => !REMOVE.includes(relative(root, f)) && !KEEP.includes(relative(root, f)));
 
 // The storage prefix first (one line in app.js, one in sound.js), while the old id is still there to find.
 if (NEW.prefix !== NEW.id) {
@@ -104,6 +106,8 @@ const app = {
   birthday: today.slice(5),
   shelf: { blurb: NEW.pitch },
   costume: oldApp.costume,
+  // A placeholder: a new app never keeps the skeleton's jingle (the audit's jingle check fails on this one until it is replaced).
+  sound: { timbre: 'soft', jingle: { notes: 'C5:0.5 E5:0.5 G5:0.5 C6:1.5', tempo: 180 } },
 };
 changed.set(join(root, 'app.json'), `${JSON.stringify(app, null, 2)}\n`);
 // A fresh start: version 0.1.0, today, one changelog entry and one news entry.
@@ -153,7 +157,8 @@ ${NEW.name} (${NEW.id}) is ready to make your own. Left to do by hand:
  1. Draw ${NEW.mascot} in mascot.js (same API: svg(pose), head(pose), the part classes), then \`npm run icons\`.
  2. Check app.json (pitch, description, shelf.blurb, birthday), then \`node kit/tools/app-json.mjs --write\`. Move the costume
     anchors onto ${NEW.mascot} and look at \`node kit/tools/costumes.mjs --out costumes.png\` (the skeleton's docs/KIT.md).
- 3. Rewrite data/lines.json in ${NEW.mascot}'s voice, the hello and mascotLabel strings in app.js, and the news text.
+ 3. Rewrite data/lines.json in ${NEW.mascot}'s voice, the hello and mascotLabel strings in app.js, and the news text,
+    then \`npm run speech\` (the voice clips follow the lines; \`npm test\` checks them).
  4. Replace the example feature: lab.js, mix.js, data/mixes.json, their tests in scripts/test.mjs, their checks in
     scripts/validate.mjs and scripts/test-browser.mjs, and their lines in sw.js SHELL and index.html. Keep the size checks for
     your own screens: the smallest supported screen is 360x640 (landscape 640x360); SIZES and the text option show how.
@@ -161,5 +166,9 @@ ${NEW.name} (${NEW.id}) is ready to make your own. Left to do by hand:
  6. Fill in SPEC.md and the summary at the top of CLAUDE.md; README.md: the pitch, "What it does" and the image alt texts.
  7. \`npm run og\`, then \`npm run shots\` once the app has real screens (README images), and look at every PNG.
  8. \`npm test\`, commit, create the GitHub repo ${NEW.id}, turn on Pages (main, root), and add the app to rvlabs-website
-    projects.js (\`node scripts/shelf.mjs <this folder>\` in the skeleton prints its entry). CI runs .github/workflows/test.yml.
- 9. Check it with the skeleton: node ../rvlabs-skeleton/scripts/audit.mjs .`);
+    projects.js (\`node scripts/shelf.mjs <this folder>\` in the skeleton prints its entry). CI runs .github/workflows/test.yml;
+    .github/workflows/kit-update.yml updates the kit by itself every day (Settings → Actions must allow it; run it once by hand).
+ 9. Give ${NEW.mascot} a jingle of its own: replace the placeholder in app.json "sound" (a new app never keeps the skeleton's
+    jingle, like the voice; the skeleton's docs/KIT.md has the format and the jingle table), tune it on #/sounds, and add the
+    mascot's row to that table. Keep a share card (Kit.share.open) where your app shows a result: the Lab's is the example.
+10. Check it with the skeleton: node ../rvlabs-skeleton/scripts/audit.mjs .`);

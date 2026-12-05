@@ -20,7 +20,8 @@ function test(name, fn) { try { fn(); passed++; } catch (e) { fail(name, e); } }
 
 // ---------- 1. pure ----------
 test('key: the same for the same text, whatever the spaces and the Unicode form', () => {
-  assert.equal(Speech.key('¡Hola! Soy Pip. Bienvenido al laboratorio.'), '098uahkingo', 'a key never changes: clips are named after it');
+  // No mascot's name in this text: new-app.mjs renames Pip everywhere, and the key is fixed.
+  assert.equal(Speech.key('¡Hola! Soy el matraz. Bienvenido al laboratorio.'), '2fq2hnznat3', 'a key never changes: clips are named after it');
   assert.equal(Speech.key('  ¡Hola!   Soy Pip.\n'), Speech.key('¡Hola! Soy Pip.'));
   assert.equal(Speech.key('Mónica'), Speech.key('Mónica'), 'ó typed as o + accent is the same text');
   assert.notEqual(Speech.key('¡Hola!'), Speech.key('¡Hola'));

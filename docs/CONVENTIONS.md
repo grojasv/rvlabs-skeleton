@@ -64,7 +64,10 @@ What every app has:
 - **Languages:** ES, CA, EN. The saved choice, else the phone's language, else ES. `App.t('key')` or `App.t({ es, ca, en })`, with `{x}` placeholders.
 - **The mascot talks:** `App.say('key', vars)` picks a random line from `data/lines.json` (never the same twice in a row), shows it in the hub's
   bubble or in a toast with the mascot's head, and speaks it unless muted.
-- **Sound:** `sound.js`, Web Audio effects with no files. **One mute** for sound and voice, in the top bar.
+- **Sound:** the mascot's own jingle and the shared palette (`Kit.sound`, `app.json` `sound`), Web Audio with no files, at moments only
+  (section 14). **One mute** for sound, voice and vibration, in the top bar.
+- **Share card:** one Share button where a result worth telling shows (`Kit.share`, section 14).
+- **Kit updates by themselves:** `.github/workflows/kit-update.yml`, the skeleton's unchanged (section 14).
 - **Voice:** `kit/speech.js`. Spanish lines are recorded (Piper, open source) and play as clips; anything else is read by the phone's
   best voice, which the player can change under More. See [SPEECH.md](SPEECH.md).
 - **Install:** a button in the footer. Where the browser cannot prompt, it shows how to do it by hand (iPhone and other browsers).
@@ -119,6 +122,7 @@ What every app has:
   the smallest supported screen (section 10) in light and dark. Any page error or console error fails it.
 
 `.github/workflows/test.yml` runs the kit check and `npm test` (headless Chrome, Ubuntu) on every push: the same file in every app.
+`.github/workflows/kit-update.yml` updates the kit by itself every day when the app's tests pass with it (section 14): the same file in every app.
 
 `scripts/audit.mjs <path>` checks any app against this page. Each check is `safe` (a tag, a file, a version, a doc: fixing it changes nothing a player sees)
 or `behaviour` (it changes what the player sees or how the app acts: fix it on purpose and test it in the browser).
@@ -207,6 +211,7 @@ checks the file and every place below, `--write` rewrites those places (only the
 | `seasons` | no | `false` turns costumes off; `{ "skip": ["summer"] }` leaves some out | `Kit.season` |
 | `costume` | no | where the costumes go on the mascot (one object, or a list for several heads) | `Kit.season`, `kit/tools/costumes.mjs` |
 | `backup` | no | `{ "keys": [...] }` only these, `{ "skip": [...] }` never these | `Kit.backup` |
+| `sound` | no | `{ jingle: { notes, tempo, wave }, timbre, transpose }`: the mascot's jingle and the timbre of the app's sounds (section 14) | `Kit.sound` |
 | `accept` | no | `{ "<audit check id>": "why, in one line" }`: a known difference from this page, accepted on purpose (storage keys that would need a migration, a hub's mascot inside its shared file) | `scripts/audit.mjs`: that check reports ACCEPTED with the reason, not FAIL |
 
 Generated places carry markers, `<!-- app.json: generated … -->` … `<!-- /app.json -->`: the head tags (theme-color, title, description, og and
@@ -214,3 +219,36 @@ twitter tags) and the README header (`<h1>`, pitch, `▶ Play` line). Edit `app.
 The rest is checked in place: `<html lang>`, the intro's `data-id`, the manifest's names, description, language and colours, `const ID`,
 `const STORE` and `const NAME` in `app.js`, the cache prefix in `sw.js` and the `package.json` name.
 
+
+## 14. Sound, share cards and kit updates
+
+**The jingle is part of the mascot.** Every mascot has its own 1 to 2 second motif, in `app.json` `sound.jingle`, as much its own as its
+colours and its voice: one per mascot, never shared, recognisable after two hearings. A new app never keeps the skeleton's jingle (nor the
+placeholder `new-app.mjs` writes). The jingle table, Pip's and the seven apps', is in [KIT.md](KIT.md#one-jingle-per-mascot). The app's timbre (`sound.timbre`) plays every
+shared sound, so each app sounds like itself. Change a jingle like a mascot's look: on purpose, with a line in What's new.
+
+**Moments only.** Sounds mark moments, never ordinary taps:
+- the jingle when the mascot is tapped and at the end of every win (`win` ends on it);
+- `success` and `error` where something goes right or wrong; `notice` and `pop` for the app's own small moments;
+- tabs, language, back, pick, toggle and every other ordinary button stay silent. The kit never attaches a sound to anything by itself.
+
+**Mute, gestures and the voice.**
+- The app owns one mute for sound, voice and vibration; the kit asks it on every play and makes no sound and no vibration while muted.
+  Vibration on without sound only when the app has a vibration setting of its own and the player switched it on.
+- Nothing sounds before the player's first tap. The iPhone's silent switch is honoured as Safari does; never work around it.
+- A sound never talks over the voice: the line waits for the jingle (`Kit.sound.lead`, `Kit.sound.left()`), and a sound asked for while
+  the mascot speaks is skipped.
+- Vibration follows the same moments, short (two seconds at most), on phones that have it.
+
+**A share card** (`Kit.share`) is made from a tap, on the phone, and contains only what the app passes: the mascot (dressed for today),
+a headline, one big value, at most four short lines, the app's colours, and a footer with the app's name and address. Text is never cut
+(it wraps and shrinks). ES/CA/EN like everything else. It is shown before it is sent ("this is what you send"), with Share and Save;
+nothing is uploaded. One Share button, where a result worth telling shows, never in the way of playing again.
+
+**Kit updates by themselves.** Every app has `.github/workflows/kit-update.yml`, the skeleton's, unchanged. Every day it compares the app's
+kit with the skeleton's (at its last commit with passing tests). A newer kit with the same major version is synced, the app's patch
+version is bumped (`kit/tools/release.mjs`: `VERSION`, the `sw.js` cache, a CHANGELOG.md entry "Kit x.y.z"), the kit check and
+`npm test` run, and only if everything passes it is committed and pushed to `main` as `github-actions[bot]` and goes live on Pages. If
+anything fails, nothing is published and the run fails (GitHub emails the owner). A new major kit version is never applied by itself.
+Every app has the three (the audit's `jingle`, `share-card` and `kit-update` checks, all safe). So an app must always: keep its version in the standard places (section 6) so the release tool can bump it, keep `npm test` complete
+and green on GitHub's runner, and never edit `kit/` by hand. Details and the GitHub facts: [KIT.md](KIT.md#kit-updates-by-themselves-13).

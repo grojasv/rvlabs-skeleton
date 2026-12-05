@@ -3,11 +3,14 @@
 // and a SHA-256 per file), and it removes the files an earlier sync wrote (listed in the app's old kit/MANIFEST.json) that the
 // kit no longer has. A file in kit/ that no sync wrote is never deleted: it is reported (kit/tools/check.mjs fails on it until
 // the app moves it out). Everything else is app-owned and never touched: app.json, data/, speech/, the app's code and CSS,
-// sw.js, index.html, package.json, .github/. After a sync it says what the app still has to do
+// sw.js, index.html, package.json, .github/ (but for --workflow, below). After a sync it says what the app still has to do
 // (a missing script tag or service worker entry, the version bump) and the app's own CI proves the copy with
 // node kit/tools/check.mjs.
 //   --check  change nothing; exit 1 when an app's kit/ differs from the skeleton's (or is missing)
 //   --dry    print what a sync would change, change nothing
+//   --workflow  also install the skeleton's .github/workflows/kit-update.yml in the app (the kit then updates itself: docs/KIT.md).
+//            The only file outside kit/ a sync ever writes, and only when asked. Without it, a sync says when the app's copy is
+//            missing or differs.
 // The skeleton's own kit must verify first (node kit/tools/check.mjs --write after changing it), so a stale manifest never ships.
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -15,7 +18,17 @@ import { createHash } from 'node:crypto';
 import { KIT_DIR, verify, files } from '../kit/tools/check.mjs';
 
 const args = process.argv.slice(2);
-const check = args.includes('--check'), dry = args.includes('--dry') || check;
+const check = args.includes('--check'), dry = args.includes('--dry') || check, workflow = args.includes('--workflow');
+const WORKFLOW = '.github/workflows/kit-update.yml';
+const workflowText = readFileSync(join(KIT_DIR, '..', WORKFLOW), 'utf8');
+// The app's kit-update workflow: installed when asked, else only reported.
+function kitUpdate(app, name) {
+  const to = join(app, WORKFLOW);
+  const have = existsSync(to) ? readFileSync(to, 'utf8') : null;
+  if (have === workflowText) return;
+  if (workflow && !dry) { mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, workflowText); console.log(`${name}: ${have == null ? 'installed' : 'updated'} ${WORKFLOW}`); return; }
+  console.log(`  ${have == null ? 'no' : 'an older'} ${WORKFLOW}${workflow ? ' (dry run)' : ': node scripts/sync.mjs --workflow <app> installs it (the kit then updates itself)'}`);
+}
 const apps = args.filter((a) => !a.startsWith('--')).map((a) => resolve(a));
 if (!apps.length) { console.error('usage: node scripts/sync.mjs <app folder>… [--check] [--dry]'); process.exit(2); }
 
@@ -43,11 +56,12 @@ for (const app of apps) {
   const n = add.length + change.length + remove.length;
   const name = app.split('/').pop();
   const warnForeign = () => { if (foreign.length) console.log(`  left alone (not written by a sync; move them out of kit/, the kit check fails on them): ${foreign.map((f) => `kit/${f}`).join(', ')}`); };
-  if (!n) { console.log(`${name}: kit ${MANIFEST.kit}, up to date`); warnForeign(); if (foreign.length && check) differs++; continue; }
+  if (!n) { console.log(`${name}: kit ${MANIFEST.kit}, up to date`); warnForeign(); kitUpdate(app, name); if (foreign.length && check) differs++; continue; }
   differs++;
   console.log(`${name}: kit ${had || 'none'} → ${MANIFEST.kit}${dry ? (check ? ' (differs)' : ' (dry run)') : ''}`);
   for (const [sign, list] of [['+', add], ['~', change], ['-', remove]]) for (const f of list) console.log(`  ${sign} kit/${f}`);
   warnForeign();
+  kitUpdate(app, name);
   if (dry) continue;
   for (const f of [...add, ...change]) { mkdirSync(dirname(join(kit, f)), { recursive: true }); writeFileSync(join(kit, f), readFileSync(join(KIT_DIR, f))); }
   for (const f of remove) rmSync(join(kit, f));

@@ -14,7 +14,8 @@ The shared parts are the RV Labs kit in `kit/` (`docs/KIT.md`): the skeleton is 
 - Pure rules are UMD files with no DOM, tested in `scripts/test.mjs`: `mix.js`.
 - `fx.js`: effects only (intro, bursts, eyes). Never changes data; everything is skipped with `prefers-reduced-motion`. `?intro` forces the intro.
 - `mascot.js`: Pip as SVG (`Mascot.svg(pose)`, `Mascot.head(pose)`), UMD so the scripts reuse it.
-- `sound.js`: `Sound.play(name)` and `Sound.speak(text, lang)`. One mute for both. The voice is `kit/speech.js`: recorded clips in `speech/`
+- `sound.js`: `Sound.play(name)` (the kit's palette, `kit/sound.js`: Pip's jingle from `app.json` `sound`, success, error, win, notice, pop; moments only,
+  never ordinary taps) and `Sound.speak(text, lang)` (a line waits for a jingle). One mute for sound, voice and vibration. The voice is `kit/speech.js`: recorded clips in `speech/`
   (`npm run speech` after changing a line), the phone's voice for the rest. See `docs/SPEECH.md`.
 - `data/lines.json`, `data/news.json`, `data/mixes.json`: all the content. Formats in `SPEC.md`.
 - `raw/`: private source material, if any. **Gitignored. Never commit or publish it.**
@@ -37,3 +38,6 @@ The shared parts are the RV Labs kit in `kit/` (`docs/KIT.md`): the skeleton is 
 - Icons and `docs/mascot.svg` come from `npm run icons`, the link preview from `npm run og`, `docs/phones.png` from `npm run shots`. Never edit them by hand; look at them after.
 - Tooling is Node and Google Chrome only: no uv, no Python tools.
 - Commits use the GitHub noreply email (repo-local git config), never a work address.
+- Releases: `node kit/tools/release.mjs --patch|--minor --note "…"` bumps `VERSION`, `CACHE` and the CHANGELOG in one go.
+- `.github/workflows/kit-update.yml` is the template every app gets (`node scripts/sync.mjs --workflow <app>`); here it finds nothing to do.
+  `scripts/kit-update.mjs` is what it runs. Never add an app-specific change to it.

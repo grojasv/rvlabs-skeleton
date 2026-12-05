@@ -11,6 +11,10 @@
   "url": "https://grojasv.github.io/rvlabs-skeleton/",
   "repo": "https://github.com/grojasv/rvlabs-skeleton",
   "birthday": "12-05",
+  "sound": {
+    "timbre": "glass",
+    "jingle": { "notes": "E5:0.5 G5:0.5 C6:0.5 B5:0.25 C6:0.25 E6:1.5", "tempo": 190 }
+  },
   "shelf": { "blurb": "Pip, a lab flask with a face, hosts the template every RV Labs app starts from.", "hidden": true },
   "costume": {
     "into": ".mascot-body",

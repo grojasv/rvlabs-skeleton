@@ -10,6 +10,8 @@ import { readFileSync, existsSync, readdirSync, statSync, realpathSync } from 'n
 import { join, basename } from 'node:path';
 import { verify as verifyKit, manifest as kitManifest, KIT_DIR } from '../kit/tools/check.mjs';
 import { load as loadAppJson, problems as appJsonProblems, compare as appJsonCompare } from '../kit/tools/app-json.mjs';
+import { createRequire } from 'node:module';
+const KitSound = createRequire(import.meta.url)('../kit/sound.js');
 
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
@@ -348,6 +350,29 @@ check('ci-workflow', 'safe', 'CI runs the tests and the kit check on every push'
   if (!wf) return FAIL('no .github/workflows/*.yml (copy the skeleton\'s test.yml)');
   const miss = [['npm test', /npm test/], ['the kit check', /kit\/tools\/check\.mjs/]].filter(([, re]) => !re.test(wf)).map(([n]) => n);
   return miss.length ? FAIL(`the workflow does not run ${miss.join(' or ')}`) : PASS('npm test and node kit/tools/check.mjs');
+});
+// Kit 1.3: the mascot's own jingle, a share card, and kit updates by themselves (docs/KIT.md, CONVENTIONS § 14).
+check('jingle', 'safe', 'the mascot has a jingle of its own (app.json sound.jingle)', () => {
+  const s = appJson.json?.sound;
+  if (!s || !s.jingle) return FAIL('no app.json sound.jingle: give the mascot its own (the skeleton\'s docs/KIT.md, "One jingle per mascot")');
+  const bad = KitSound.check(s);
+  if (bad.length) return FAIL(bad.slice(0, 2).join('; '));
+  const notes = (j) => KitSound.parse(j).events.map((e) => `${e.at}:${e.d}:${e.f.join('+')}`).join(' ');
+  const mine = notes(s.jingle);
+  if (mine === notes(KitSound.DEFAULT_JINGLE)) return FAIL('the placeholder jingle new-app.mjs writes: compose the mascot\'s own');
+  let pip = null;
+  try { pip = JSON.parse(readFileSync(join(KIT_DIR, '..', 'app.json'), 'utf8')); } catch { /* no skeleton app.json */ }
+  if (pip?.sound?.jingle && appJson.json.id !== pip.id && mine === notes(pip.sound.jingle)) return FAIL('Pip\'s jingle: a new app never keeps the skeleton\'s jingle');
+  return PASS(`${KitSound.parse(s.jingle).length.toFixed(2)} s, ${s.timbre ? `timbre ${typeof s.timbre === 'string' ? s.timbre : 'custom'}` : 'the soft timbre'}`);
+});
+check('share-card', 'safe', 'at least one share card (Kit.share)', () => {
+  if (!/Kit\.share\.(open|card)\(/.test(kitCode)) return FAIL('no Kit.share.open or Kit.share.card: put one Share button where a result shows');
+  return kitLoaded.has('share') ? PASS('Kit.share, kit/share.js loaded') : FAIL('Kit.share is called, but no page loads kit/share.js');
+});
+check('kit-update', 'safe', 'the kit updates itself (.github/workflows/kit-update.yml, the skeleton\'s)', () => {
+  const mine = read('.github/workflows/kit-update.yml');
+  if (!mine) return FAIL('missing: node scripts/sync.mjs --workflow <app> in the skeleton installs it');
+  return mine === readFileSync(join(KIT_DIR, '..', '.github/workflows/kit-update.yml'), 'utf8') ? PASS('the skeleton\'s, unchanged') : FAIL('differs from the skeleton\'s: node scripts/sync.mjs --workflow <app>');
 });
 
 // ---------- run ----------

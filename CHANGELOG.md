@@ -2,6 +2,28 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.5.0] - 2026-12-05
+### Added
+- **Kit 1.3.0** (`docs/KIT.md`, "Upgrading from 1.2.1 to 1.3.0"):
+- `kit/sound.js`, the sound identity: the mascot's jingle (`app.json` `sound`: a few readable notes on a tempo) and a shared palette (success, error, win, notice, pop) synthesised with Web Audio in the app's timbre, with vibration. Moments only, behind the app's mute, never before the first tap, never over the voice; it can share the app's AudioContext and duck its music. Seven suggested jingles, one per mascot.
+- `kit/share.js`, share cards: the mascot (in today's costume), a headline, a big value and a few lines drawn on a canvas in the app's colours, with its name and address; 1080 × 1350, 1080 × 1080 or 1080 × 1920; text never cut; a preview sheet with Share (the PNG through the phone's share sheet, else the text and link) and Save image (download and copied text).
+- `kit/tools/release.mjs`: a release in one command (VERSION, the sw.js cache and a CHANGELOG.md entry), failing loudly where an app keeps its version somewhere else.
+- **Kit updates by themselves**: `.github/workflows/kit-update.yml` (every app gets it: `node scripts/sync.mjs --workflow <app>`; `scripts/new-app.mjs` keeps it) syncs a newer kit of the same major version every day, bumps the app's patch version, and pushes to main only when the kit check and `npm test` pass; `scripts/kit-update.mjs` is what it runs. The audit's new `kit-update` check wants it.
+- Pip has his jingle (glassy, bubbly): a tap on him plays it before his line, a discovery plays success, finding everything plays the win. Picking, language and other taps are silent now.
+- The Lab has a **Share** button (Pip's share card with the score and the newest finds) and a page where every sound can be heard (`#/sounds`).
+- `ONLY=<regex> node scripts/test-browser.mjs` runs only the matching browser tests.
+- The audit's new safe checks: `jingle` (the mascot's own, not the placeholder or Pip's), `share-card` (`Kit.share` in use) and `kit-update`
+  (the workflow, unchanged). Every app fails them until it adopts kit 1.3.0, on purpose.
+- `scripts/new-app.mjs`: a new app starts with sound and its share card wired, a placeholder jingle it is told to replace, and the
+  kit-update workflow; the jingle table (Pip and seven suggestions) is in `docs/KIT.md`, "One jingle per mascot".
+
+### Fixed
+- A new app's `npm test` failed on the speech key test, which named Pip in its fixed text (new-app.mjs renames him).
+
+### Removed
+- The temporary `probe` workflow that tested what a workflow push does to GitHub Pages (`docs/KIT.md` has the results).
+- Service worker cache `rvlabs-skeleton-0.5.0`.
+
 ## [0.4.1] - 2026-12-05
 ### Added
 - **The smallest supported screen** (`docs/CONVENTIONS.md` § 10): one floor, 360 × 640 in portrait and 640 × 360 in landscape. The browser

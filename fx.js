@@ -24,7 +24,6 @@
         <p class="intro-skip">${esc(t('skip'))}</p>
       </div>
       ${Array.from({ length: 9 }, (_, i) => `<i class="intro-bubble" style="--x:${8 + i * 10.5}%;--d:${(0.15 + (i % 4) * 0.12).toFixed(2)}s;--s:${10 + (i % 3) * 7}px"></i>`).join('')}`,
-      onSkip: () => play('pop'),
     });
   }
 

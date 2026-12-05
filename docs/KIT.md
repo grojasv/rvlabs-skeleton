@@ -37,6 +37,9 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 
 | `speech.js` | The voice: a recorded clip when the line has one, else the phone's best voice; a voice picker for More. Works alone. |
 | `tools/speech.mjs` | Records the app's lines with an open-source voice (Piper) into `speech/`; `--check` is part of `npm test`. |
+| `sound.js` | The sound identity (1.3): the mascot's jingle and a shared palette (success, error, win, notice, pop) synthesised with Web Audio, in the app's timbre, plus vibration. Moments only, behind the app's mute. Works alone. |
+| `share.js` | Share cards (1.3): the mascot, a headline, a big value and a few lines drawn on a canvas in the app's colours, with the app's name and address; a preview sheet with Share and Save. |
+| `tools/release.mjs` | Releases a new app version (1.3): `VERSION`, the `sw.js` cache and a `CHANGELOG.md` entry, in one go; fails loudly instead of guessing. |
 
 Recording the voice needs more than the sync: a `speech/` folder, the dev dependency `sherpa-onnx-node` 1.x and its own workflow.
 See [SPEECH.md](SPEECH.md). `sync.mjs` never touches an app's `speech/` folder.
@@ -61,6 +64,8 @@ See [SPEECH.md](SPEECH.md). `sync.mjs` never touches an app's `speech/` folder.
   <script src="kit/backup.js"></script>
   <script src="kit/season.js"></script>
   <script src="kit/secrets.js"></script>
+  <script src="kit/sound.js"></script>                         <!-- 1.3, optional: the jingle and the palette -->
+  <script src="kit/share.js"></script>                         <!-- 1.3, optional: share cards -->
   <script src="mascot.js"></script>
   <script src="app.js"></script>                               <!-- the app calls Kit.* from here on -->
 </body>
@@ -272,6 +277,193 @@ click handler): the app's own reaction to every tap still happens. Nothing fires
 tap (`pointer-events: none`), everything is removed afterwards. With reduced motion nothing moves: the mascot glows (over the mascot's own `filter`, which stays under
 the glow) and the line is said; the party is a still row of mascots. `Kit.secrets.party()` starts it by code.
 
+### sound.js (1.3)
+The app's sound identity: **the mascot's jingle**, a 1 to 2 second motif that belongs to the character like its colours and its
+voice, and a shared palette that every app has, played in the app's own timbre so each app sounds like itself. Everything is
+synthesised with the Web Audio API: no files.
+```js
+Kit.sound.start({ muted: () => Sound.muted });   // the app owns the mute; the kit asks on every play
+Kit.sound.play('jingle');                        // → ms it lasts (0 when nothing plays). Returns at once, never throws
+Kit.sound.lead('win', () => App.say('win'));     // the sound, then the line: a jingle never talks over the voice
+setTimeout(() => speak(text), Kit.sound.left()); // or: a line waits for whatever kit sound is still playing
+Kit.sound.vibrate('success'); Kit.sound.stop(); Kit.sound.unlocked; Kit.sound.context; Kit.sound.output;
+```
+| Name | What it is | Where an app plays it |
+|---|---|---|
+| `jingle` | the mascot's motif (`app.json` `sound.jingle`) | a tap on the mascot; the end of every win |
+| `win` | a bigger fanfare that ends on the jingle | a real win: a match, a level, everything found |
+| `success` | two rising notes | a right answer, a discovery, a set done |
+| `error` | two falling notes | a wrong answer, something that failed |
+| `notice` | a soft ding | a note worth hearing: a timer, the sound switched on |
+| `pop` | a quick sweep | a small moment of the app's own (a bubble, a card turned) |
+
+**The rules the kit keeps** (CONVENTIONS § 14):
+- **Moments only.** The kit never attaches a sound to anything; the app plays these at moments. Ordinary button taps stay silent.
+- **The app's mute.** `muted()` is asked on every play: while it says true nothing sounds and nothing vibrates. Switch the mute
+  on and call `Kit.sound.stop()` to cut what is playing.
+- **Not before the first tap.** The kit listens for the first gesture (on touch screens the lift counts, not the press) and creates
+  or resumes the AudioContext there. A play before it does nothing and returns 0.
+- **Not over the voice.** While `Kit.speech.talking`, a play is skipped (returns 0) unless `{ overSpeech: true }`. To have both, play the
+  sound first and say the line after it: `Kit.sound.lead(name, say)`, or wait `Kit.sound.left()` before speaking (the skeleton's `sound.js`).
+- **Not on top of itself.** A sound still playing is not started again (five quick taps play one jingle); `{ again: true }` forces it.
+  `play()` then returns the ms it has left.
+- **The iPhone's silent switch** silences Web Audio the way Safari decides. The kit never works around it (no silent `<audio>` trick).
+- **Vibration** (`navigator.vibrate`, Android; a no-op on iPhone and desktop) comes with the same moments, in a short pattern that
+  follows the sound (a pulse per note of the jingle). `vibrate: true` (default): only with the sound, never while muted.
+  `vibrate: false`: never. `vibrate: () => settings.vibrate`: the app's own vibration setting, which then vibrates even while the
+  sound is muted, because the player asked for it separately. Per play: `play(name, { vibrate: false })`.
+
+**Next to an app's own audio** (economics-game's music room, laboratorio-mellis's and heladero-loco's own effects):
+```js
+// One AudioContext for both: hand the kit yours, and the bus its sounds should join (so your master volume and mute reach them).
+Kit.sound.start({ muted: () => App.muted, context: () => audio.ctx, destination: () => audio.sfxBus,
+  onPlay: (name, ms) => music.duck(ms) });            // lower the music while a kit sound plays
+// A duck, in the app's own music code:
+music.duck = (ms) => { const g = music.gain.gain, t = audio.ctx.currentTime;
+  g.cancelScheduledValues(t); g.setTargetAtTime(0.25, t, 0.05); g.setTargetAtTime(1, t + ms / 1000, 0.25); };
+// Or the other way round: lower the kit under the music.
+Kit.sound.output.gain.value = 0.4;
+```
+`context` and `destination` may be functions: they are called at the first tap, after the app has made its own context. Keep the
+app's own effects for what they do best and use the kit's names for the moments (jingle, win, success, error), so every app has them.
+
+**`app.json` `sound`** (optional; `kit/tools/app-json.mjs` checks it):
+```json
+"sound": {
+  "timbre": "glass",
+  "jingle": { "notes": "E5:0.5 G5:0.5 C6:0.5 B5:0.25 C6:0.25 E6:1.5", "tempo": 190 },
+  "transpose": 0
+}
+```
+- `jingle.notes`: space-separated tokens, or a list. A note with its octave (`C5`, `F#4`, `Bb3`; A4 is 440 Hz), a chord (`C5+E5+G5`) or a
+  rest (`r`), each followed by `:beats` when it is not one beat (`:2`, `:0.5`, `:1/2`). `tempo`: beats per minute, 40 to 400 (default 180).
+  `wave` (optional): `sine`, `triangle`, `square` or `sawtooth`. The whole motif must last 0.3 to 2.5 s (1 to 2 s is the aim).
+- `timbre`: how every sound of the app is played. `soft`, `glass`, `bell`, `chime`, `pluck`, `wood`, `chip`, `brass`, `organ`, or
+  `{ "base": "bell", "release": 1.2, "attack": 0.01, "partials": [[2, 0.3]], "filter": 2000, "gain": 0.8, "wave": "triangle" }`.
+- `transpose`: whole semitones (−12 to 12) for the palette, to put it in the jingle's key. `vibrate`: `false` turns vibration off.
+- With no `sound`, the app gets a plain default jingle (`C5:0.5 E5:0.5 G5:0.5 C6:1.5`) in the `soft` timbre.
+
+#### One jingle per mascot
+Every mascot has its own jingle, chosen for its personality, like its voice ([SPEECH.md](SPEECH.md), "One voice per mascot"). A new app
+never keeps the skeleton's jingle: `scripts/new-app.mjs` writes a placeholder, and the audit's `jingle` check fails until the app has its
+own. Pip's is the skeleton's; the other seven are **suggestions**, starting points for each app to tune by ear (on the app's sounds page,
+or in the skeleton's: `#/sounds`). When an app settles on its jingle, update its row and its entry below.
+
+| App | Mascot | Character | Timbre |
+|---|---|---|---|
+| rvlabs-skeleton | Pip | bubbly and glassy: a flask fizzing up to a high note (the skeleton's own) | `glass` |
+| padel-score | Bolo | bouncy: a ball dropping and bouncing up an octave | `pluck` |
+| gym-coach | El Titán | a heavy fanfare: two low hits, a fifth, a held chord | `brass`, five semitones down |
+| heladero-loco | El Heladero | the ice-cream van's chime | `chime` |
+| laboratorio-mellis | the twins | playful and childlike: two voices in thirds, a xylophone | `wood`, two up |
+| economics-game | Duro | the quiz-show sting: a quick run up and a big chord | `organ` |
+| bitacora | Sello | calm, like a departure: a wide interval that settles | `soft`, triangle wave |
+| school-menu | Gus | the kitchen bell, cheerful: ding ding, then a little tune | `bell` |
+
+<!-- jingles -->
+```json
+{
+  "rvlabs-skeleton": { "timbre": "glass", "jingle": { "notes": "E5:0.5 G5:0.5 C6:0.5 B5:0.25 C6:0.25 E6:1.5", "tempo": 190 } },
+  "padel-score": { "timbre": "pluck", "jingle": { "notes": "C5:0.5 C6:0.5 G5:0.5 C6:0.5 E6:0.5 r:0.5 G6:1.5", "tempo": 220 } },
+  "gym-coach": { "timbre": "brass", "transpose": -5, "jingle": { "notes": "C4:0.5 C4:0.5 G4:1 C5+E5+G5:2.5", "tempo": 140 } },
+  "heladero-loco": { "timbre": "chime", "jingle": { "notes": "G5:0.5 E5:0.5 C5:0.5 E5:0.5 G5:0.5 C6:1 A5:0.5 G5:1.5", "tempo": 230 } },
+  "laboratorio-mellis": { "timbre": "wood", "transpose": 2, "jingle": { "notes": "C6:0.5 E6:0.5 D6:0.5 F6:0.5 E6+G6:0.5 r:0.5 C6+E6+C7:1.5", "tempo": 220 } },
+  "economics-game": { "timbre": "organ", "jingle": { "notes": "C5:0.25 E5:0.25 G5:0.25 C6:0.75 r:0.25 G5:0.25 C6+E6+G6:2", "tempo": 200 } },
+  "bitacora": { "timbre": "soft", "jingle": { "notes": "D5:0.75 A5:0.75 F#5:0.5 E5:0.5 A5:1.5", "tempo": 126, "wave": "triangle" } },
+  "school-menu": { "timbre": "bell", "jingle": { "notes": "E6:0.5 E6:0.5 r:0.5 C6:0.5 D6:0.5 G6:1.5", "tempo": 180 } }
+}
+```
+`scripts/test.mjs` checks this block: every one is valid, lasts 1 to 2 seconds, no two are the same, and Pip's is the one in the skeleton's `app.json`.
+
+**Pure part, for tests:** `Kit.sound.note('A4')`, `parse(jingle)` → `{ events: [{ at, d, f: [hz] }], length, problems }`, `check(sound)` →
+problems, `plan(name, sound)` → `{ events, length }`, `pattern(name, sound)` → a vibration pattern, `TIMBRES`, `NAMES`.
+
+### share.js (1.3)
+A share card: an image the player sends to a friend, made on the phone from what the app passes, that brings people in.
+```js
+// From a tap: the preview sheet opens at once, draws the card, and its Share button sends it (another tap).
+Kit.share.open({ title: t('shareTitle'), value: `${score}`, label: t('points'), lines: [t('beat', { name })], pose: 'cheer' });
+// By hand:
+const card = await Kit.share.card({ title, value, label, lines, pose, size: 'square' });   // → { blob, file, url, width, height, text, layout }
+const how = await Kit.share.send(card);   // 'shared' | 'text' | 'saved' | 'cancelled' | 'failed' (from a tap)
+await Kit.share.save(card);               // download the PNG and copy the text
+```
+- **What is on it:** the mascot (`Mascot.svg(pose)`, or `mascot`: an SVG string, a function of the pose, or an `<svg>` element), wearing
+  today's costume when `season.js` is on (`costume: false` leaves it off); the headline `title`; one big `value` (a score, a prize, a time)
+  and a `label` under it; up to four short `lines`; and a footer band in the app's link-preview colours (`colors.og`, `ogInk`) with the
+  app's `name` and its address (`url`, without `https://`). Every text is plain or `{ es, ca, en }` (through `Kit.t`).
+- **Sizes:** `'portrait'` 1080 × 1350 (default, the best in a chat), `'square'` 1080 × 1080, `'story'` 1080 × 1920, or `[width, height]`.
+- **Never cut:** every piece wraps (a word too long for a line is split), the big value shrinks to one line first, and when it all does
+  not fit the mascot gets smaller, then the type, until it fits.
+- **Colours:** from `app.json` `colors`: the background is `light` (or `dark`), the text the other one, the value `theme` (made lighter or
+  darker until it reads). `theme: 'light' | 'dark'` forces one; the default follows the app (`<html data-theme>`, else the phone).
+  `colors: { bg, ink, accent, band, bandInk, glow }` overrides any of them.
+- **Font:** the one the app's `<body>` uses (`font` to choose); the kit waits for `document.fonts.ready` and falls back to the system font.
+- **The text** that goes with the image: the headline and value, the lines, and "Play it too on <name>: <url>" in the app's language
+  (`text` replaces it). File name: `<id>-share.png` (`file`).
+- **Sending:** where the phone can share files (`navigator.canShare({ files })`), the share sheet gets the PNG and the text. Else, where it
+  can share at all, the text and the link. Else the PNG is downloaded and the text copied. Phones allow sharing only from a tap and soon
+  after it, so make the card first and send it from a second tap: that is why `open()` shows the preview ("this is what you send") with
+  **Share** (only where `navigator.share` exists) and **Save image**. Nothing is uploaded anywhere: the card holds only what the app passed.
+- Classes: `.kit-share` (the sheet), `.kit-sh-hint`, `.kit-sh-img`, `.kit-sh-share`, `.kit-sh-save`, `.kit-sh-msg`. Strings `sh*` (`Kit.strings`).
+- **Pure part, for tests:** `Kit.share.wrap(measure, text, max)`, `Kit.share.layout(measure, spec, width, height)`, `palette`, `contrast`, `SIZES`.
+
+**Where a share card belongs:** at the end of something worth telling: a match won (padel-score: the score, the sets), a workout
+finished (gym-coach: the time, the sets), an ice cream rated (heladero-loco), a game or a trophy (laboratorio-mellis, economics-game: the
+score), a trip (bitacora: the country, the days), the week's menu (school-menu). One button where the result shows, never in the way of
+playing again. The skeleton's is in the Lab (**Share**, under the discoveries).
+
+### tools/release.mjs (1.3)
+```sh
+node kit/tools/release.mjs --patch --note "**Kit 1.3.0** (from 1.2.1): Gus has his jingle."     # also --minor, --major, --to x.y.z
+node kit/tools/release.mjs ../padel-score --minor --note "…" --note "…" --section Added --date 2026-12-06 --dry
+```
+It bumps the version in every place the conventions keep it: `const VERSION` in `app.js` (a single app) or `shared/app.js` (a hub),
+`const CACHE = '<id>-x.y.z'` in `sw.js`, and a new `CHANGELOG.md` section on top, in the heading style the app already uses (` - ` or
+` — `), with the notes and the cache line. It never guesses: a VERSION anywhere else (or twice), a cache or changelog that does not agree
+with it, an `## [Unreleased]` section on top, no `app.json`: it says what it found and writes nothing. `data/news.json` is not touched
+(a line there is for players, written by a person). The kit-update workflow uses it; use it by hand for any release.
+
+## Kit updates by themselves (1.3)
+
+When the skeleton releases a kit and an app's tests pass with it, the app updates and goes live with no action from the owner. If the
+tests fail, nothing is published and the workflow run fails, and GitHub emails the owner.
+
+`.github/workflows/kit-update.yml` (the same file in every app, and in the skeleton, where it finds nothing to do) runs every day at
+04:23 UTC and on demand (Actions → Kit update → Run workflow):
+1. It clones `grojasv/rvlabs-skeleton` at its newest commit whose `test` run passed (a broken skeleton commit is never used).
+2. `node <skeleton>/scripts/kit-update.mjs . --plan` compares the app's `kit/VERSION` with the skeleton's: `update` (newer, same major
+   version), `none`, `ahead`, `major` (a new major version: **never applied by itself**; the run ends with a notice and a line in the
+   run's summary saying to follow this page by hand), `self` (the skeleton).
+3. On `update`: `scripts/sync.mjs` copies the kit, `kit/tools/release.mjs` bumps the app's patch version with the entry
+   "**Kit x.y.z** (from a.b.c), installed by the kit-update workflow…", then the kit check, `npm ci` and `npm test` (Chrome) run.
+4. Only if all of that passed: a commit as `github-actions[bot]` (`41898282+github-actions[bot]@users.noreply.github.com`), pushed to
+   `main`. If `main` moved during the run, the push fails and tomorrow's run tries again.
+5. GitHub Pages publishes it: a push made with the workflow's own `GITHUB_TOKEN` does start the Pages build (tested on 2026-12-05, see
+   below). The workflow checks for a Pages build of its commit for two minutes and asks for one (`POST /pages/builds`) if there is none.
+6. It re-enables its own schedule on every run (`PUT /actions/workflows/kit-update.yml/enable`).
+
+**What GitHub does, as tested** (a probe workflow in the skeleton, 2026-12-05):
+- A push with `GITHUB_TOKEN` starts **no other workflow** (`test.yml` and `speech.yml` do not run on the kit-update commit; the tests
+  already ran in the kit-update run itself), but the **legacy Pages build ("pages build and deployment") does run** and deployed it.
+- Permissions: `contents: write` (the push), `pages: write` (asking for a build: accepted, `queued`), `actions: write` (re-enabling the
+  workflow: accepted). The repositories' default token is read-only; the workflow's `permissions:` raise it and that works.
+- **The 60-day rule:** GitHub switches a scheduled workflow off after 60 days without activity in a public repository. The owner would
+  notice by an email from GitHub and a banner on the workflow in the Actions tab ("This scheduled workflow is disabled because there
+  hasn't been activity in this repository for at least 60 days"); the fix is the **Enable workflow** button there, or a push. The workflow
+  re-enables itself on every run, which is meant to keep it on; whether that resets GitHub's 60-day clock could not be tested in a day.
+  Every kit update is a commit, which is activity too.
+- A `GITHUB_TOKEN` cannot change files in `.github/workflows/`, so the automatic run never touches workflows. When the skeleton's
+  `kit-update.yml` or `test.yml` changes, each app is updated by hand: `node scripts/sync.mjs --workflow ../<app>` (the audit's
+  `kit-update` check says when an app's copy is missing or different).
+- When `kit/tools/speech.mjs` changes, `speech.yml` does not run on the automatic commit; `npm test` includes `speech.mjs --check`, so a
+  change that needs the voice recorded again fails the run and nothing is published until someone records it.
+
+**Install it in an app:** in the skeleton, `node scripts/sync.mjs --workflow ../<app>` (it copies the file; the only file outside `kit/` a
+sync ever writes, and only when asked), commit it with the app's next release, push (the owner's token needs the `workflow` scope), and in
+the app's GitHub settings check that Actions may run (Settings → Actions → General: "Allow all actions"). A new app from
+`scripts/new-app.mjs` has it already. Run it once by hand (Actions → Kit update → Run workflow) and check it ends in "nothing to do".
+
 ## app.json
 
 One small file at the app's root that says what the app is. The schema and its checks are in [CONVENTIONS.md § 13](CONVENTIONS.md#13-appjson);
@@ -299,11 +491,13 @@ The check ids are the second column of the audit's output. Accept only what was 
 node kit/tools/check.mjs --write          # after changing the kit: new MANIFEST.json (and bump kit/VERSION and Kit.VERSION for a release)
 node scripts/sync.mjs ../padel-score ../gym-coach    # copy the kit into apps
 node scripts/sync.mjs --check ../padel-score         # exit 1 when an app's kit differs from the skeleton's
+node scripts/sync.mjs --workflow ../padel-score      # also install or update .github/workflows/kit-update.yml (1.3)
 node scripts/audit.mjs ../padel-score                # kit present, current, every module in use, app.json, backup, season, secrets, CI
 ```
 `sync.mjs` writes only inside `<app>/kit/`: the files the manifest lists and the manifest itself (which stamps the kit version). It removes
 files an earlier sync wrote that the kit no longer has, and never deletes a file it did not write (it reports it: move it out). It never
-touches anything else: `app.json`, `data/`, `speech/`, the app's code and CSS, `sw.js`, `index.html`, `package.json`, `.github/`. It then
+touches anything else: `app.json`, `data/`, `speech/`, the app's code and CSS, `sw.js`, `index.html`, `package.json`, `.github/`
+(except `.github/workflows/kit-update.yml` with `--workflow`, and only then). It then
 says what is left: a module no page loads, a kit file missing from `SHELL`, the version bump.
 
 In the app, `.github/workflows/test.yml` (the skeleton's, unchanged) runs `node kit/tools/check.mjs` (every file in `kit/` matches its
@@ -402,3 +596,47 @@ media query around 700 px) is gone; the new `smallest-screen` check (safe) wants
 4. Fix what fails at the floor (the skeleton's top bar needed `flex-wrap: wrap` for 160 % text). A `max-height` media query kept only for
    the old audit check can go, unless it is what makes the floor fit.
 5. Bump the app version (sw.js changes), `npm test`, and the audit from the skeleton: `smallest-screen` and `kit-current` pass.
+
+## Upgrading from 1.2.1 to 1.3.0
+
+Backwards compatible: an app that only syncs behaves exactly as before. `sound.js` and `share.js` do nothing until a page loads them and
+the app calls them; `tools/release.mjs` runs only when asked; `app-json.mjs` accepts a new optional `sound` field. In the skeleton:
+`node scripts/sync.mjs --workflow ../<app>` (the kit and the kit-update workflow). Then in the app, in this order:
+
+**1. The kit-update workflow.** The sync installed `.github/workflows/kit-update.yml`. Check the app's `npm test` runs every check with
+nothing to set up by hand (the workflow runs exactly `node kit/tools/check.mjs`, `npm ci`, the Chrome step and `npm test`, like
+`test.yml`). Check `node kit/tools/release.mjs --patch --note x --dry` says what it would change and does not fail: if it fails, it names the
+place the app keeps its version differently; make it the standard place (CONVENTIONS § 6) or tell the owner the app cannot update itself.
+After the push, run the workflow once from the Actions tab: it must end with action `none`.
+
+**2. Sound.** Load `kit/sound.js` (every page that plays sounds, before the app's sound file; in a hub every page that loads the shared
+core), add it to `SHELL`, and give the mascot its jingle in `app.json` `sound` (start from the table above and tune it by ear).
+- Start it next to the app's mute: `Kit.sound.start({ muted: () => <the app's mute> })`. One mute still silences sound, voice and vibration.
+  If the app has a vibration setting of its own, pass it as `vibrate: () => …`; with none, the default vibrates with the sound.
+- Play the jingle when the mascot is tapped, `win` on the app's real wins, `success` and `error` where they happen. **Remove sounds from
+  ordinary button taps** (tabs, language, pick, back): taps stay silent. An app sound that marks a real moment may stay, or become the kit's.
+- The voice: a line said right after a jingle or a win waits for it (`Kit.sound.lead(name, () => say(…))`, or delay the speaking by
+  `Kit.sound.left()` as the skeleton's `sound.js` does). A sound asked for while the voice talks is skipped by the kit.
+- Apps with their own Web Audio (economics-game's music, the effects in laboratorio-mellis, heladero-loco, padel-score, bitacora): pass
+  `context` (and `destination`, your effects bus) so there is one AudioContext, and duck the music with `onPlay` (example above). Keep
+  your own effects where they are the app's character; the kit's names are for the moments every app shares.
+- The mute toggle: call `Kit.sound.stop()` when it mutes.
+- Tests (copy the skeleton's, "sound: …" in `scripts/test-browser.mjs`): stub `AudioContext.prototype.createOscillator` with a counter and
+  `navigator.vibrate` with a recorder in an init script; nothing before the first tap; the mascot tap plays (oscillators) and vibrates
+  (a pattern); muted plays and vibrates nothing; an ordinary tap makes no sound.
+- A page or sheet where every sound can be heard is welcome (the skeleton's `#/sounds`), so the jingle can be tuned.
+
+**3. A share card.** Load `kit/share.js` (after `core.js`, and `season.js` when the app has costumes), add it to `SHELL`, and put one
+**Share** button where the app shows a result worth telling (above). It calls `Kit.share.open({ title, value, label, lines, pose })` with
+what the player did, in the player's words, in ES/CA/EN. A hub whose mascot is not `window.Mascot` passes `mascot: (pose) => <its SVG>`.
+Tests (copy the skeleton's "share: …"): the card is a PNG of the size, not blank, with the mascot; long text fits; on Chrome without
+`navigator.share` (GitHub's Linux runner, and any desktop: delete `Navigator.prototype.share` in an init script to test it on a Mac) Save
+downloads `<id>-share.png` and copies the text; with `navigator.share` and `canShare` stubbed, Share sends one `image/png` file; the
+sheet fits at 360×640 (100 % and 130 %), 390×844 (160 %) and 640×360, light and dark.
+
+**4. Release:** `node kit/tools/release.mjs --minor --note "**Kit 1.3.0** (from 1.2.1): …" --note "…"` (a new feature: minor), a line in
+`data/news.json` for the jingle and the share card (players notice both), `npm test`, the audit from the skeleton (`kit-current` and
+`kit-update` pass), and a look at the share sheet at 360×640 and 390×844, light and dark.
+
+Nothing to delete: 1.3 fixes no workaround. What an app must not do: attach sounds to buttons through the kit, play a sound before
+the first tap or while muted, or upload a card anywhere.

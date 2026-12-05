@@ -1,5 +1,16 @@
 [
   {
+    "id": 4,
+    "version": "0.5.0",
+    "date": "2026-12-05",
+    "emoji": "🎵",
+    "text": {
+      "es": "Pip tiene su propia melodía: tócalo y la oirás. Y ahora puedes compartir tu laboratorio con una imagen.",
+      "ca": "En Pip té la seva pròpia melodia: toca'l i la sentiràs. I ara pots compartir el teu laboratori amb una imatge.",
+      "en": "Pip has his own little tune: tap him to hear it. And now you can share your lab as a picture."
+    }
+  },
+  {
     "id": 3,
     "version": "0.3.0",
     "date": "2026-12-05",
