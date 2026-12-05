@@ -20,7 +20,7 @@ For the skeleton:
 | Languages | ES / CA / EN, choice remembered. **ES is the source.** |
 | Mascot | **Pip**, a round lab flask with a face and a blue cork, the RV Labs house mascot. Poses: idle, cheer, think, oops. |
 | Style | A bright lab notebook: graph paper, DOS blue, yellow and cyan from rvlabs.app, ink outlines, offset shadows. Light and dark. |
-| Sound | Soft synthesised effects and Pip's voice (Web Speech). On by default; one mute. |
+| Sound | Soft synthesised effects and Pip's voice (recorded Spanish clips, the phone's best voice for the rest; see docs/SPEECH.md). On by default; one mute. |
 | Example feature | The Lab: two elements make one of ten results; discoveries are saved. |
 | Publishing | Guille publishes it as a template after review. |
 

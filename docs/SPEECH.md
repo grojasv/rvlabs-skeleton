@@ -45,6 +45,58 @@ node kit/tools/speech.mjs --check            # part of npm test: no network
 - The clips (`speech/<lang>/<key>-<tag>.m4a`) and the manifest are committed. The tag is the recording voice: another voice
   makes new files, and the phones fetch them.
 
+## One voice per mascot
+Every mascot has its own voice, chosen for its personality: it is part of the character, like its colours. A new app never
+keeps the skeleton's voice as it is. Pick one in `speech/config.json` (`voice`, `speaker`, `speed`), run `npm run speech`, and add
+it to this table.
+
+| Mascot | App | Voice | Speaker | Speed | Why |
+|---|---|---|---|---|---|
+| Pip | rvlabs-skeleton | `es_ES-davefx-medium` | | 1 | the template's default: change it in a new app |
+| Bolo | padel-score | `es_ES-davefx-medium` | | 1.1 | a bouncy ball calling the score: lively |
+| El Titán | gym-coach | `es_ES-sharvard-medium` | 0 (male) | 0.95 | a luchador coach: heavier, commanding |
+| Sello | bitacora | `es_ES-sharvard-medium` | 1 (female) | 0.92 | an old travel journal: calm, unhurried |
+
+The Spanish Piper voices (all free, all run locally):
+
+| Voice | Accent | Who | Notes |
+|---|---|---|---|
+| `es_ES-davefx-medium` | Spain | male | clear, the default |
+| `es_ES-sharvard-medium` | Spain | speaker 0 male, 1 female | two voices in one model |
+| `es_ES-carlfm-x_low` | Spain | male | rougher, lower quality |
+| `es_MX-ald-medium` | Mexico | male | |
+| `es_MX-claude-high` | Mexico | | high quality |
+| `es_AR-daniela-high` | Argentina | female | high quality |
+
+Spain has only three good voices (davefx, and sharvard's two speakers) and all three are taken. A new mascot can still differ:
+- **Speed** gives the same voice another character: 0.9 to 0.95 calm or heavy, 1.1 to 1.15 quick and excited. Keep it between
+  0.85 and 1.2; past that it sounds wrong. Slower clips are also larger.
+- **Another accent** when it suits the mascot (a Mexican or Argentine character).
+- **A paid voice** (`elevenlabs`, `openai`) has many more voices, at the cost of an account and sending the lines out.
+
+To hear a voice before choosing: on a throwaway branch, set the candidate in `speech/config.json` and run `npm run speech`
+(it records every line again; a few minutes at most), listen to a few clips in `speech/es/`, then drop the branch. Keep the one
+that sounds like the character. Each model is downloaded once and cached.
+
+## Adding the voice to an app
+`scripts/sync.mjs` brings `kit/speech.js` and `kit/tools/speech.mjs`. The rest is the app's:
+1. `index.html`: `<script src="kit/speech.js"></script>` before the script that speaks. The app's speak function calls
+   `Kit.speech.start({ id, onStart, onEnd })` once and `Kit.speech.say(text, { lang })` for each line; its mute calls
+   `Kit.speech.stop()`. See the skeleton's `sound.js`.
+2. `sw.js`: never list clips in the shell; on activate, keep every cache whose name ends in `-speech`; in `fetch`, return
+   without `respondWith` for `/speech/<lang>/<file>` (the kit caches those itself). See the skeleton's `sw.js`.
+3. `speech/config.json` with the mascot's own voice (above) and `speech/phrases.mjs` listing every text the app can say:
+   the line pools, and the app's other spoken texts with their values (`lines({ name: [...] })`). Spoken text is built from whole
+   sentences (see Rules).
+4. `package.json`: the script `"speech": "node kit/tools/speech.mjs"`, `node kit/tools/speech.mjs --check` in `test`, and the
+   dev dependency `sherpa-onnx-node` pinned to 1.13.8.
+5. `.github/workflows/speech.yml` from the skeleton. Add to its `paths` every file the app builds spoken text in (the
+   skeleton's lists only `data/**`), or a change there will not be recorded on GitHub. Pushing a workflow needs the gh token's
+   `workflow` scope.
+6. Tests that count caches must ignore the `-speech` cache. If the app runs a local server, it must serve `.m4a` as `audio/mp4`.
+7. `npm run speech`, `npm test`, commit `speech/`. A voice picker for the phone's voice comes with the More sheet
+   (`Kit.speech.section`); an app without one can call it where it has settings.
+
 ## Rules
 - The unit is the **sentence**: build spoken text from whole sentences joined by '. ', never from words glued inside a sentence
   ('Juego' + ' rojo'), which cannot be recorded.
