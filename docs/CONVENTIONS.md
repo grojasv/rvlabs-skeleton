@@ -140,6 +140,10 @@ starts with them.
   The app wears it on its dark theme only: `--halo: none` on light, `--halo: var(--kit-rim)` on dark, and `filter: var(--halo)` on the
   mascot, the toast's head and wherever else the mascot shows. Never lighten the mascot's dark fills instead: on light they would
   read as other colours. rvlabs.app does the same for its dark themes.
+  Three things the first rollout taught (2026-12-06): put the filter on one element only, the drawing itself, since a rim on a box
+  and again on the SVG inside it draws a double line, and a box that also holds a sunburst or a badge gets those rimmed too; the
+  rim turns a see-through floor shadow into a pale plate, so where it bothers, do not draw the floor shadow on dark (it does not
+  show there anyway); and where the mascot stands on a bright coloured board rather than the dark page, it wears no rim.
 - **The floor shadow** is a flat ellipse in the ink at 14 to 18 % opacity, or none (a mascot cut at the waist needs none).
 - **Sparkles** for a new mascot are small four-point glints (Gus's and Sello's). The ones that exist stay as they are.
 - **One portrait frame.** `docs/mascot.svg`, the whole mascot for the README and the rvlabs.app shelf, is 238 × 220 for every app: the
