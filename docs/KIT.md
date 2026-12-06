@@ -170,7 +170,7 @@ The unseen-news dot is `<i class="kit-dot">`, drawn whole by kit.css (since 1.2.
   element; 0 until measured). It grows only into free room: never over another link, the version (its long press), a link of the app's
   in `before`, or past the footer's own free space (the gap to the box above it and the end of the page, so the page never grows). Two
   links share the gap between them by what each needs (a link with room on its other side takes little of it). A link that wraps over
-  two lines keeps its own box. The kit's rules have no specificity (`:where()`): an app's own `::after` on the same element wins.
+  two lines keeps its own box, and counts as one box per line for its neighbours. The kit's rules have no specificity (`:where()`): an app's own `::after` on the same element wins.
   The pure part: `Kit.footer.desire(box, region, others)` and `Kit.footer.reach(box, region, others)` → `{ t, r, b, l }`.
 - **The sheet's close button** (`.kit-sheet-x`, 36 × 36 in the kit) takes a tap of 44 × 44 whatever size it is drawn at (a `::after`
   with `inset: min(0px, calc(50% - 22px))`; the sheet's header has the room). An app's own `.kit-sheet-x::after` wins.
@@ -756,6 +756,8 @@ whose copy of the probe is the old one-shot `requestAnimationFrame` may take the
 **The audit's `tap-size` check** (behaviour, 1.3.2): `node scripts/audit.mjs <app>` opens the app in Chrome at 360 × 640 (reduced motion, no
 intro), on its start page, the tabs of its bottom nav and, in a hub, each game page, and lists every button and link that takes a tap
 smaller than 40 px across or down, measured the way a finger finds it (from the middle outwards with `elementFromPoint`, so an invisible
-hit area counts and a neighbour that covers it does not). Links inside a sentence are left out; so is anything hidden, disabled or covered.
+hit area counts and a neighbour that covers it does not). Links inside a sentence or broken over two lines are left out; so is anything hidden, disabled or covered. A kit footer link
+whose tap area already reaches the links and buttons around it (two lines of links close together) is not counted: there is no
+more room, and the footer is the kit's; the result says how many.
 `--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
 making the control look different unless you mean to.

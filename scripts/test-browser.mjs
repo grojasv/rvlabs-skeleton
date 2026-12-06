@@ -868,24 +868,46 @@ for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844
       await twoFrames(page); // the footer measures itself again (ResizeObserver)
       const bad = (await page.evaluate(SEPS)).filter((x) => (x.shown && x.apart) || (!x.shown && !x.apart) || x.cut === x.shown);
       assert.deepEqual(bad, [], `${w}px: a separator at a line's edge is hidden, every other one shows`);
-      const wide = await page.evaluate(() => [...document.querySelectorAll('.test-foot .kit-ver')].filter((p) => p.scrollWidth > p.clientWidth + 1).length);
-      assert.equal(wide, 0, `${w}px: every line still wraps (school-menu's nowrap parts too)`);
+      // (an item kept whole that is itself wider than the line, as big text on a narrow footer can make it, is not a line that failed to wrap)
+      const wide = await page.evaluate(() => [...document.querySelectorAll('.test-foot .kit-ver')].filter((p) => p.scrollWidth > p.clientWidth + 1 && [...p.children].every((c) => c.getBoundingClientRect().width <= p.clientWidth + 1)).map((p) => p.textContent));
+      assert.deepEqual(wide, [], `${w}px: every line still wraps (school-menu's nowrap parts too)`);
     }
     const line = await page.locator('.test-foot .kit-ver').first().evaluate((p) => p.textContent);
     assert.match(line, /Economics Game v0\.7\.2 · Novedades · Registro de cambios · 🎵 Sala de música · 💾 Tus datos · RV Labs/s, 'the same text as before: " · " between the items');
     assert.equal(await page.locator('.test-foot .kit-ver').nth(3).evaluate((p) => p.innerHTML), '<span class="kit-ver-name">Laboratorio Mellis v1.45.2</span>', 'versionOnly: the version alone, as before');
   });
 }
-// From the middle of an element, how far a tap still lands on it, across and down (as a finger finds it).
+// From the middle of an element, how far a tap still lands on it, across and down (as a finger finds it). A link broken over two
+// lines is measured from the middle of its first line (`split`).
 const TAP = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width).map((e) => {
   e.scrollIntoView({ block: 'center' });
-  const b = e.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+  const split = e.getClientRects().length > 1;
+  const b = split ? e.getClientRects()[0] : e.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
   const on = (x, y) => { const h = document.elementFromPoint(x, y); return !!h && (h === e || e.contains(h)); };
   const reach = (dx, dy) => { let k = 0; while (k < 40 && on(cx + dx * (k + 1), cy + dy * (k + 1))) k++; return k; };
   // Every point of its own box takes the tap: no neighbour's tap area covers it.
   let own = true;
   for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.15, 0.5, 0.85]) own = own && on(b.left + b.width * fx, b.top + b.height * fy);
-  return { what: e.textContent.trim().slice(0, 20) || e.getAttribute('aria-label'), w: reach(-1, 0) + reach(1, 0) + 1, h: reach(0, -1) + reach(0, 1) + 1, bw: Math.round(b.width), bh: Math.round(b.height), own };
+  const [t, r, bo, l] = [reach(0, -1), reach(1, 0), reach(0, 1), reach(-1, 0)];
+  // Where the tap area stops, is it against something (real room used up), or in empty space? Just beyond each edge: another
+  // control or the version, anything outside the footer that is not its background, or the end of the page.
+  const foot = e.closest('.foot, footer') || e.parentElement;
+  const SEL = 'a[href], button, [role="button"], .kit-ver-name';
+  const against = (x, y) => {
+    if (y >= innerHeight) return scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+    const h = document.elementFromPoint(x, y);
+    if (!h || h === e || e.contains(h) || h.contains(foot)) return false;
+    return !!h.closest(SEL) || !foot.contains(h);
+  };
+  const edge = (pts) => pts.some(([x, y]) => against(x, y));
+  const along = (a, z) => Array.from({ length: 9 }, (_, i) => a + (z - a) * i / 8);
+  const stop = {
+    t: edge([1, 2].flatMap((d) => along(cx - l, cx + r).map((x) => [x, cy - t - d]))),
+    b: edge([1, 2].flatMap((d) => along(cx - l, cx + r).map((x) => [x, cy + bo + d]))),
+    l: edge([1, 2].flatMap((d) => along(cy - t, cy + bo).map((y) => [cx - l - d, y]))),
+    r: edge([1, 2].flatMap((d) => along(cy - t, cy + bo).map((y) => [cx + r + d, y]))),
+  };
+  return { split, what: e.textContent.trim().slice(0, 20) || e.getAttribute('aria-label'), w: l + r + 1, h: t + bo + 1, bw: Math.round(b.width), bh: Math.round(b.height), own, stop };
 });
 for (const [width, height, dark] of [[360, 640, false], [390, 844, true], [640, 360, false]]) {
   await test('footer (1.3.2): its links, More and the install button take a tap of about 44 px, without moving anything or covering each other', { width, height, dark }, async (page) => {
@@ -896,7 +918,11 @@ for (const [width, height, dark] of [[360, 640, false], [390, 844, true], [640, 
     assert.equal(taps.length, 4, 'What\'s new, More, RV Labs and the install button');
     for (const t of taps) {
       assert.ok(t.own, `«${t.what}»: every point of it takes its own tap`);
-      assert.ok(t.h >= 40 && t.w >= 40, `«${t.what}» (${t.bw}×${t.bh}) takes a tap ${t.w}×${t.h}`);
+      // A link the line broke in two ("RV / Labs" with some fonts) keeps its own box: the kit does not grow it. Smaller than 40
+      // only where there is no more room: both edges of that side against a neighbour (two lines of links 19 px apart share them).
+      if (t.split) continue;
+      assert.ok(t.h >= 40 || (t.stop.t && t.stop.b), `«${t.what}» (${t.bw}×${t.bh}) takes a tap ${t.w}×${t.h}, with room left (${JSON.stringify(t.stop)})`);
+      assert.ok(t.w >= 40 || (t.stop.l && t.stop.r), `«${t.what}» (${t.bw}×${t.bh}) takes a tap ${t.w}×${t.h}, with room left (${JSON.stringify(t.stop)})`);
     }
     const name = await page.evaluate(TAP, '.foot .kit-ver-name');
     assert.ok(name[0].own, 'the version (a long press starts the party) is never under a link\'s tap area');
@@ -909,6 +935,21 @@ for (const [width, height, dark] of [[360, 640, false], [390, 844, true], [640, 
     // The app's controls above the footer keep every tap of theirs.
     const near = await page.evaluate(TAP, '.lab-card .btn, .bubble, #heroMascot');
     for (const t of near) assert.ok(t.own, `«${t.what}» keeps its taps`);
+    // A link broken over two lines (as "RV Labs" is with some fonts) is one box per line: its neighbours still grow beside it,
+    // and no tap area covers either of its lines.
+    await page.evaluate(() => { document.querySelector('.foot .kit-lab').innerHTML = 'RV<br>Labs'; const f = document.querySelector('.foot'); f.style.width = `${f.getBoundingClientRect().width - 1}px`; });
+    await twoFrames(page);
+    const broken = await page.evaluate(() => {
+      const e = document.querySelector('.foot .kit-lab');
+      e.scrollIntoView({ block: 'center' });
+      const rs = [...e.getClientRects()];
+      const on = (x, y) => { const h = document.elementFromPoint(x, y); return !!h && (h === e || e.contains(h)); };
+      return { lines: rs.length, own: rs.every((b) => [0.15, 0.5, 0.85].every((fx) => [0.2, 0.5, 0.8].every((fy) => on(b.left + b.width * fx, b.top + b.height * fy)))) };
+    });
+    assert.equal(broken.lines, 2);
+    assert.ok(broken.own, 'every point of both lines of «RV Labs» takes its own tap');
+    const more = (await page.evaluate(TAP, '.foot .kit-more-btn'))[0];
+    assert.ok(more.own && more.w >= 40 && more.h >= 40, `«Más» beside it still takes a tap of ${more.w}×${more.h}`);
   });
 }
 await test('sheet (1.3.2): the close button takes a tap of 44 × 44 (it is drawn at 36), the title and the sheet stay as they were', { width: 360, height: 640 }, async (page) => {

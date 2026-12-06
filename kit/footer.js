@@ -126,6 +126,8 @@
   const need = (r, size) => ({ x: Math.max(0, size - (r.right - r.left)), y: Math.max(0, size - (r.bottom - r.top)) });
   const sameRow = (r, o) => Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top) > 0.5 * Math.min(o.bottom - o.top, r.bottom - r.top);
   // The room on each side: the region, then every other box in the way (`split(gap, o, side)` says how much of that gap is ours).
+  // Above and below, a box is in the way when it is under the part of the line this box's tap area covers (`reachX`: how far it
+  // grows across; without it, up to the room on each side).
   function limits(r, region, others, split, reachX) {
     let l = r.left - region.left, rt = region.right - r.right, t = r.top - region.top, b = region.bottom - r.bottom;
     for (const o of others) {
@@ -143,9 +145,12 @@
     return { t: Math.max(0, t), r: Math.max(0, rt), b: Math.max(0, b), l: Math.max(0, l) };
   }
   // What a box wants of each side: what its other side cannot give (that side counted at half of every shared gap).
+  // N shared between two sides with room a and b: half each, and what one cannot take goes to the other.
+  const fill = (N, a, b) => { let x = Math.min(a, N / 2), y = Math.min(b, N / 2); const rest = N - x - y; x += Math.min(a - x, rest); y += Math.min(b - y, N - x - y); return [x, y]; };
   function desire(r, region, others = [], size = HIT) {
-    const n = need(r, size), L = limits(r, region, others, (gap, o) => (o.want && !o.want.t && !o.want.b && !o.want.l && !o.want.r ? gap : gap / 2));
-    return { t: Math.max(0, n.y - L.b), b: Math.max(0, n.y - L.t), l: Math.max(0, n.x - L.r), r: Math.max(0, n.x - L.l) };
+    const half = (gap, o) => (o.want && !o.want.t && !o.want.b && !o.want.l && !o.want.r ? gap : gap / 2);
+    const n = need(r, size), X = limits(r, region, others, half), [l, rt] = fill(n.x, X.l, X.r), L = limits(r, region, others, half, { l, rt });
+    return { t: Math.max(0, n.y - L.b), b: Math.max(0, n.y - L.t), l: Math.max(0, n.x - X.r), r: Math.max(0, n.x - X.l) };
   }
   function reach(r, region, others = [], size = HIT) {
     const n = need(r, size), mine = r.want || desire(r, region, others, size);
@@ -158,9 +163,10 @@
       if (m <= gap / 2) return m;
       return th <= gap / 2 ? gap - th : gap / 2;
     };
-    const C = limits(r, region, others, split);
-    const fill = (N, a, b) => { let x = Math.min(a, N / 2), y = Math.min(b, N / 2); const rest = N - x - y; x += Math.min(a - x, rest); y += Math.min(b - y, N - x - y); return [x, y]; };
-    let [t, b] = fill(n.y, C.t, C.b), [l, rt] = fill(n.x, C.l, C.r);
+    const X = limits(r, region, others, split);
+    let [l, rt] = fill(n.x, X.l, X.r);
+    const C = limits(r, region, others, split, { l, rt }); // above and below: only what is under the part it grows over
+    let [t, b] = fill(n.y, C.t, C.b);
     // The grown box is a rectangle, corners too: a box beside it on a slant (a link on the next line, half a line along) may
     // still be in it. Give up the least that clears each such box.
     for (let pass = 0; pass < 12; pass++) {
@@ -213,15 +219,16 @@
     const targets = [...el.querySelectorAll('.kit-ver a, .kit-ver button, .kit-install')];
     const others = [...el.querySelectorAll(`${TAPPABLE}, .kit-ver-name`)];
     // Each box with what it wants of a gap: the kit's own targets want to reach 44 px, the version wants nothing (its long press
-    // is on its text), and anything else in the footer (a link in `before`) gets half of every gap.
+    // is on its text), and anything else in the footer (a link in `before`) gets half of every gap. A link broken over two lines is
+    // one box per line (its bounding box would cover the links beside it) and wants nothing: it keeps its own box.
     const zero = { t: 0, r: 0, b: 0, l: 0 };
-    const boxes = new Map(others.concat(targets).map((e) => {
-      const r = e.getBoundingClientRect();
-      return [e, { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, want: e.classList.contains('kit-ver-name') ? zero : null }];
-    }));
+    const rect = (r, want) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, want });
+    const split = (e) => e.getClientRects().length > 1;
+    const boxes = new Map(others.concat(targets).map((e) => [e, rect(e.getBoundingClientRect(), e.classList.contains('kit-ver-name') || split(e) ? zero : null)]));
+    const parts = new Map(others.map((e) => [e, split(e) ? [...e.getClientRects()].map((r) => rect(r, zero)) : [boxes.get(e)]]));
     const region = { left: box.left, right: box.right, top: box.top - room(el, -1), bottom: box.bottom + room(el, 1) };
-    const around = (t) => others.filter((o) => o !== t && !o.contains(t) && !t.contains(o)).map((o) => boxes.get(o)).filter((o) => o.width && o.height);
-    const wish = new Map(targets.map((t) => [t, desire(boxes.get(t), region, around(t))]));
+    const around = (t) => others.filter((o) => o !== t && !o.contains(t) && !t.contains(o)).flatMap((o) => parts.get(o)).filter((o) => o.width && o.height);
+    const wish = new Map(targets.map((t) => [t, split(t) ? zero : desire(boxes.get(t), region, around(t))]));
     for (const t of targets) boxes.get(t).want = wish.get(t); // what each wants of a gap, worked out before any is shared
     for (const t of targets) {
       const r = boxes.get(t), cs = t.style;

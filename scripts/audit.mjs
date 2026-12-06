@@ -97,7 +97,7 @@ async function measureTaps() {
     await page.addInitScript((k) => { try { sessionStorage.setItem(`${k}.intro`, '1'); } catch { /* data: pages */ } }, id);
     const pages = ['', ...gameDirs.filter((d) => has(`${d}/index.html`)).map((d) => `${d}/`)];
     const screens = [], small = [];
-    let count = 0;
+    let count = 0, boxed = 0;
     const open = async (path) => {
       await page.goto(`${server.url}${path}`, { waitUntil: 'load' });
       await page.waitForTimeout(700); // the app draws its first screen, fonts settle
@@ -112,7 +112,9 @@ async function measureTaps() {
         const block = e.parentElement;
         return !!block && [...block.childNodes].some((n) => n.nodeType === 3 && /\p{L}{2,}/u.test(n.data));
       };
-      const els = [...document.querySelectorAll(SEL)].filter((e) => shown(e) && !inText(e));
+      // An inline link the line broke in two ("RV / Labs"): running text, left out like a link in a sentence.
+      const broken = (e) => getComputedStyle(e).display === 'inline' && e.getClientRects().length > 1;
+      const els = [...document.querySelectorAll(SEL)].filter((e) => shown(e) && !inText(e) && !broken(e));
       const seen = new Set();
       for (const e of els) {
         if ([...seen].some((s) => s.contains(e))) continue; // a control inside another one counts once
@@ -122,9 +124,17 @@ async function measureTaps() {
         if (!on(cx, cy)) continue; // covered by something else here (a sticky bar, a dialog): not this check's business
         seen.add(e);
         const reach = (dx, dy) => { let k = 0; while (k < 60 && on(cx + dx * (k + 1), cy + dy * (k + 1))) k++; return k; };
-        const w = reach(-1, 0) + reach(1, 0) + 1, h = reach(0, -1) + reach(0, 1) + 1;
+        const [t, rr, b, l] = [reach(0, -1), reach(1, 0), reach(0, 1), reach(-1, 0)], w = l + rr + 1, h = t + b + 1;
+        // The kit's footer links grow as far as the room goes (kit 1.3.2): one that is short only because its tap area already
+        // reaches the links and buttons around it (two lines of links 19 px apart) is not this app's to fix, and is not counted.
+        const SEL2 = 'a[href], button, [role="button"], .kit-ver-name';
+        const against = (x, y) => { const hh = y < innerHeight && x >= 0 && x < innerWidth ? document.elementFromPoint(x, y) : null; if (!hh) return y >= innerHeight && scrollY + innerHeight >= document.documentElement.scrollHeight - 1; return hh !== e && !e.contains(hh) && !!hh.closest(SEL2); };
+        const along = (a, z) => Array.from({ length: 9 }, (_, i) => a + (z - a) * i / 8);
+        const edge = (pts) => pts.some(([x, y]) => against(x, y));
+        const boxed = !!e.closest('.kit-ver') && (h >= min || ([1, 2].some((d) => edge(along(cx - l, cx + rr).map((x) => [x, cy - t - d]))) && [1, 2].some((d) => edge(along(cx - l, cx + rr).map((x) => [x, cy + b + d])))))
+          && (w >= min || ([1, 2].some((d) => edge(along(cy - t, cy + b).map((y) => [cx - l - d, y]))) && [1, 2].some((d) => edge(along(cy - t, cy + b).map((y) => [cx + rr + d, y])))));
         const text = (e.getAttribute('aria-label') || e.textContent || e.value || '').trim().replace(/\s+/g, ' ').slice(0, 24);
-        out.push({ what: `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : e.classList.length ? `.${[...e.classList].join('.')}` : ''} «${text}»`, w, h, small: w < min || h < min, screen: where });
+        out.push({ what: `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : e.classList.length ? `.${[...e.classList].join('.')}` : ''} «${text}»`, w, h, small: (w < min || h < min) && !boxed, boxed: (w < min || h < min) && boxed, screen: where });
       }
       scrollTo(0, 0);
       return out;
@@ -144,10 +154,10 @@ async function measureTaps() {
         screens.push(h);
         all.push(await measure(h));
       }
-      for (const list of all) { count += list.length; small.push(...list.filter((x) => x.small)); }
+      for (const list of all) { count += list.length; small.push(...list.filter((x) => x.small)); boxed += list.filter((x) => x.boxed).length; }
     }
     await ctx.close();
-    return { count, small, screens };
+    return { count, small, screens, boxed };
   } catch (e) {
     return { error: e.message.split('\n')[0] };
   } finally {
@@ -484,12 +494,13 @@ check('kit-update', 'safe', 'the kit updates itself (.github/workflows/kit-updat
 // Tap targets (behaviour, 1.3.2): every button and link on the main screens takes a tap about 44 px across (CONVENTIONS § 10).
 // Measured in Chrome at 360 × 640, the way a finger finds it: from the middle of each control outwards, as far as a tap still
 // lands on it (elementFromPoint), so an invisible hit area (padding, a ::after) counts and a neighbour that covers it does not.
-// A link inside a sentence is left out (text links are exempt), and so is anything hidden, disabled or covered.
+// A link inside a sentence, or broken over two lines, is left out (text links are exempt), and so is anything hidden, disabled or covered.
 check('tap-size', 'behaviour', 'buttons and links on the main screens are at least about 40 px to tap', () => {
   if (!taps) return NA('skipped (--no-browser)');
   if (taps.error) return NA(`not measured: ${taps.error}`);
   const small = taps.small;
-  if (!small.length) return PASS(`${taps.count} controls on ${taps.screens.join(', ')} at 360×640`);
+  const note = taps.boxed ? ` (${taps.boxed} kit footer link${taps.boxed > 1 ? 's' : ''} under ${TAP_MIN} px with no more room around ${taps.boxed > 1 ? 'them' : 'it'})` : '';
+  if (!small.length) return PASS(`${taps.count} controls on ${taps.screens.join(', ')} at 360×640${note}`);
   return FAIL(`${small.length} of ${taps.count} under ${TAP_MIN} px: ${small.slice(0, 6).map((x) => `${x.screen} ${x.what} ${x.w}×${x.h}`).join('; ')}${small.length > 6 ? '; …' : ''}`);
 });
 
