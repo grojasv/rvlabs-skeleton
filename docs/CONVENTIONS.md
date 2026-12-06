@@ -112,6 +112,12 @@ What every app has:
   `Mascot.POSES`, `Mascot.NAME`. At least `idle` and `cheer`. Inline SVG, no external assets, no text.
 - Parts carry classes so the app can animate them: `mascot-body`, `mascot-eyes` (blink), `mascot-pupils` (look at a tap), `mascot-mouth` (talk).
 - Clip paths and gradients get unique ids: several mascots can share one page.
+- **Thin parts get an ink edge.** A limb, antenna, tail or hair strand drawn as a thin line goes faint at small sizes, most of all on the
+  light theme. Draw it as two paths along the same line: an ink path underneath and the coloured path on top, the ink's `stroke-width`
+  being the colour's width plus an edge of about 6 (in a 200-unit drawing: a 4.5 arm gets a 10.5 ink path). To strengthen a faint part,
+  raise only that edge, never redraw. Dark parts on the dark theme get the same treatment the other way round: a thin light edge in dark
+  mode only. Judge it at the smallest size the mascot is shown (about 56 px on a 360 px phone), light and dark, with
+  `node kit/tools/costumes.mjs . --size 56`: a thin part must read as clearly as the mascot's other outlines.
 - On a dark background the outline disappears: the app adds a light halo (`--halo`).
 
 ## 9. Tests and checks
