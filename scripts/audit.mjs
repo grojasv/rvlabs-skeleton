@@ -10,7 +10,8 @@
 import { readFileSync, existsSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { verify as verifyKit, manifest as kitManifest, KIT_DIR } from '../kit/tools/check.mjs';
-import { load as loadAppJson, problems as appJsonProblems, compare as appJsonCompare } from '../kit/tools/app-json.mjs';
+import { load as loadAppJson, problems as appJsonProblems, compare as appJsonCompare, labelWidth, LABEL_MAX } from '../kit/tools/app-json.mjs';
+import { checkIcons } from '../kit/tools/icons.mjs';
 import { createRequire } from 'node:module';
 const KitSound = createRequire(import.meta.url)('../kit/sound.js');
 
@@ -261,6 +262,21 @@ check('tooling', 'safe', 'tooling on Node and Google Chrome only', () => {
 check('icon-script', 'safe', 'icons generated from the mascot by a script', () => (has('scripts/make-icons.mjs')
   ? (/docs\/mascot\.svg|docs', 'mascot\.svg/.test(read('scripts/make-icons.mjs')) ? PASS('scripts/make-icons.mjs, also writes docs/mascot.svg') : FAIL('scripts/make-icons.mjs does not write docs/mascot.svg'))
   : FAIL('no scripts/make-icons.mjs: icons and docs/mascot.svg are drawn by hand')));
+check('icon-recipe', 'safe', 'icons by the kit\'s recipe: flat tile, the real head, a fitted maskable set, the shared portrait frame', () => {
+  if (!has('kit/tools/icons.mjs')) return FAIL('the kit has no tools/icons.mjs (kit 1.4)');
+  const bad = checkIcons(dir);
+  return bad.length ? FAIL(bad.join('; ')) : PASS('icons/ and docs/mascot.svg made by kit/tools/icons.mjs');
+});
+check('label', 'safe', 'the name under the icon: one short word, the same for every launcher', () => {
+  let m; try { m = JSON.parse(read('manifest.webmanifest')); } catch { return FAIL('no valid manifest.webmanifest'); }
+  const apple = meta(/<meta name="apple-mobile-web-app-title" content="([^"]*)"/);
+  const bad = [];
+  if (!m.short_name) bad.push('no short_name');
+  else if (labelWidth(m.short_name) > LABEL_MAX) bad.push(`"${m.short_name}" is about ${labelWidth(m.short_name)} px wide, a launcher shows about ${LABEL_MAX}`);
+  if (apple == null) bad.push('no apple-mobile-web-app-title (an iPhone suggests the page title, which is cut)');
+  else if (apple !== m.short_name) bad.push(`apple-mobile-web-app-title "${apple}" != short_name "${m.short_name}"`);
+  return bad.length ? FAIL(bad.join('; ')) : PASS(m.short_name);
+});
 check('mascot-file', 'safe', 'the mascot in mascot.js (UMD: svg(pose), head(pose))', () => {
   const m = read('mascot.js');
   if (!m) return FAIL(`no mascot.js${hubLayout ? ' (the mascot is inside shared/app.js)' : ''}`);

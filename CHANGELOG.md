@@ -2,6 +2,17 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.6.0] - 2026-12-06
+### Added
+- **Kit 1.4.0** (`docs/KIT.md`, "Upgrading from 1.3.2 to 1.4.0"): the family rules, decided on 2026-12-06 after a study of the eight mascots side by side and of their icons on a phone's home screen (`docs/CONVENTIONS.md` § 8).
+- Icons: one recipe for every app, `kit/tools/icons.mjs` (`npm run icons`): one flat colour (`colors.icon`), the mascot's real head without its decoration and with a thicker outline in its ink (`colors.ink`), fitted by what is painted (85 % of an ordinary tile, inside the safe circle of a maskable one), a maskable set of its own in 192 and 512, and the manifest's icon list. No more rays and rings.
+- The portrait: `docs/mascot.svg` in one 238 × 220 frame for every app (the same height, the feet on one line), for the README and the rvlabs.app shelf.
+- The name under the icon: `short` is one short word that fits a launcher's line (checked by `kit/tools/app-json.mjs` and asked for by `new-app.mjs`), written to the manifest's `short_name` and to a new `apple-mobile-web-app-title` tag in the head region.
+- Dark backgrounds: `--kit-rim` in `kit/kit.css`, a thin warm rim of four hard shadows, crisp at 32 px; this app wears it as `--halo` on its dark theme instead of the blurred halo.
+- Decoration round a mascot (sparkles, steam, shadows) carries the class `mascot-deco`: the icons leave it out.
+- The audit: `icon-recipe` and `label` checks (safe). `scripts/validate.mjs` checks the icons.
+- Service worker cache `rvlabs-skeleton-0.6.0`.
+
 ## [0.5.2] - 2026-12-06
 ### Fixed
 - **Kit 1.3.2** (`docs/KIT.md`, "Upgrading from 1.3.1 to 1.3.2"), what the catalogue's polish pass found in the kit, strictly backwards compatible:

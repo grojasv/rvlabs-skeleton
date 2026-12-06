@@ -10,7 +10,7 @@ This page replaces `docs/APP-CONVENTIONS.md` in rvlabs-website. The image script
 
 ## 1. README
 Reference: this repo's README. Same shape, same order, same HTML snippets:
-1. Centered mascot: `docs/mascot.svg`, made by `scripts/make-icons.mjs`. It must show on GitHub through `<img>`: no external CSS, no scripts.
+1. Centered mascot: `docs/mascot.svg`, made by `npm run icons` in the frame all the apps share (section 8). It must show on GitHub through `<img>`: no external CSS, no scripts.
 2. Centered `<h1>` with the name, a one-line pitch, then `▶ Play · ES · CA · EN · installs on your phone` (only the languages the app has, in the app's order).
 3. `docs/phones.png` from `npm run shots`: real screenshots at 390×844 (deviceScaleFactor 3), English UI, light theme, from a local copy.
    Two or three of the best screens, the mascot in at least one. Look at the PNGs before you commit them.
@@ -27,12 +27,16 @@ All in `index.html`, the manifest and `icons/`. `scripts/validate.mjs` checks ea
 - `<title>`: `Name · Mascot` when the mascot has a name (`Padel Score · Bolo`). A title without the mascot on purpose goes in `app.json` `title` (the audit accepts it then).
 - `<meta name="description">`: one sentence in the default language, the same as the manifest's description.
 - Favicon: `icons/icon.svg` with the mascot's head, `<link rel="icon" href="icons/icon.svg" type="image/svg+xml">`, plus a PNG fallback
-  (`icons/favicon-32.png`) and `apple-touch-icon.png`. All made by `scripts/make-icons.mjs`: never edit them by hand.
+  (`icons/favicon-32.png`) and `apple-touch-icon.png`. All made by `npm run icons` (`scripts/make-icons.mjs`, which calls the kit's
+  `kit/tools/icons.mjs`: section 8, "The icon"): never edit them by hand.
+- The name under the icon: `<meta name="apple-mobile-web-app-title">` and the manifest's `short_name`, both `app.json` `short`: one
+  short word (section 8, "The name under the icon").
 - `theme-color`: a light and a dark value, each with its `media` query.
 - Link preview: `icons/og.png` (1200×630) from `scripts/og.mjs`, plus `og:type`, `og:url`, `og:title` (the same as `<title>`), `og:description`
   (English), `og:image` (absolute: `https://grojasv.github.io/<repo>/icons/og.png`), `og:image:width`, `og:image:height` and
   `twitter:card` = `summary_large_image`. When the card changes, add or bump `?v=2` on `og:image`, so chat apps fetch it again.
-- Manifest: `name`, `short_name`, `description`, `start_url` and `scope` `./`, `display: standalone`, colours, a 192 and a 512 icon, a maskable icon.
+- Manifest: `name`, `short_name`, `description`, `start_url` and `scope` `./`, `display: standalone`, colours, and the icon list `kit/tools/icons.mjs`
+  writes: a 192 and a 512 icon, a 192 and a 512 maskable icon of their own, and `icon.svg`.
 - Relative paths only: the app lives at `https://grojasv.github.io/<repo>/`.
 - Footer: a small, quiet `RV Labs` link to https://rvlabs.app/ next to the version line. It never competes with the app.
 
@@ -118,7 +122,54 @@ What every app has:
   raise only that edge, never redraw. Dark parts on the dark theme get the same treatment the other way round: a thin light edge in dark
   mode only. Judge it at the smallest size the mascot is shown (about 56 px on a 360 px phone), light and dark, with
   `node kit/tools/costumes.mjs . --size 56`: a thin part must read as clearly as the mascot's other outlines.
-- On a dark background the outline disappears: the app adds a light halo (`--halo`).
+- **Decoration is marked.** Sparkles, stars, steam, bubbles, the shadow on the floor, a glow: whatever is round the mascot and is not
+  the mascot carries the class `mascot-deco` (the first mascots' own names for them, `mascot-shadow`, `mascot-spark`, `mascot-steam`…,
+  are known to the kit too: `DECO` in `kit/tools/icons.mjs`). The icons leave it out and the portrait is sized without it.
+
+### The family rules (2026-12-06)
+Eight mascots drawn at different times had drifted apart. A study of the eight side by side, on every background of rvlabs.app and
+as icons on a phone's home screen, gave these rules. They are small on purpose: the mascots keep their own faces. A new mascot
+starts with them.
+- **Each mascot keeps its own ink.** One outline colour taken from its own palette (wood brown for the stamp, violet for the twins,
+  night blue for the moon), in `app.json` `colors.ink`. One shared ink for all would flatten them. The same for eyes, cheeks, mouths and
+  highlights: closed arcs, goggles, a monocle and a mask each do a different job. Do not make them match.
+- **One outline weight.** The main contour is 1.6 to 2.1 % of the drawing's height (3.5 to 4.5 in a 200 × 220 drawing). Every solid
+  shape has an ink contour: a body with none (a coin drawn only with a gradient) reads softer than its neighbours.
+- **A rim on dark, never on light.** A dark outline, dark hair or a dark suit sinks into a dark background. The kit has a thin warm
+  rim for that, `--kit-rim` in `kit/kit.css`: four hard shadows of 1 px in `#f5e7cc`, crisp where a blurred glow goes hazy at 32 px.
+  The app wears it on its dark theme only: `--halo: none` on light, `--halo: var(--kit-rim)` on dark, and `filter: var(--halo)` on the
+  mascot, the toast's head and wherever else the mascot shows. Never lighten the mascot's dark fills instead: on light they would
+  read as other colours. rvlabs.app does the same for its dark themes.
+- **The floor shadow** is a flat ellipse in the ink at 14 to 18 % opacity, or none (a mascot cut at the waist needs none).
+- **Sparkles** for a new mascot are small four-point glints (Gus's and Sello's). The ones that exist stay as they are.
+- **One portrait frame.** `docs/mascot.svg`, the whole mascot for the README and the rvlabs.app shelf, is 238 × 220 for every app: the
+  figure (without its decoration) 186 high, or 222 wide when it is a pair, centred, its feet on the line y = 201. `npm run icons`
+  measures the drawing and writes it, so side by side the mascots stand on one line at one size. `mascot.js` keeps its own viewBox.
+
+### The icon
+What a phone shows on its home screen is about 48 to 60 px across. `npm run icons` draws it, the same way for every app
+(`kit/tools/icons.mjs`; an app whose mascot is not in `mascot.js` calls its `makeIcons()` with the two drawings):
+- **One flat colour** to every edge, `app.json` `colors.icon`: a colour the head stands out on, light or dark wallpaper, and different
+  from the other apps' (two gold discs on two creams are one app at a glance). No rays, rings or scenery: at 48 px they compete with
+  the face.
+- **The mascot's real head**, `Mascot.head('idle')`: never a simplified redraw. Without its decoration, and with its outer outline
+  made thicker in its ink, so the silhouette holds at 48 px.
+- **Fitted by what is painted**, not by the drawing's box: the head's longer side is 85 % of the ordinary tile (`icon.svg`,
+  `favicon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`); on the maskable tile (`maskable-192.png`,
+  `maskable-512.png`) the head sits inside a circle of 38.5 % of the width round the centre, just inside the 40 % every launcher keeps.
+  The maskable icon is always its own file: an ordinary icon reused as maskable is either cut or small.
+- Look at `icons/maskable-192.png` and `icons/apple-touch-icon.png` at 48 px, on a light and a dark wallpaper, before committing.
+- Not done yet, on purpose: a one-colour icon for Android's themed icons and dark or tinted icons for iOS. Both need real phones to test.
+
+### The name under the icon
+A launcher gives the name one line, about 68 px wide on a Pixel and 76 px on an iPhone or a Samsung, and cuts the rest: "School Me…".
+- `app.json` `short` is **one short word**, the one people would type to find the app: `Padel`, `Gym`, `Heladero`, `Mellis`, `Economía`,
+  `Bitácora`, `Menú`, `Lluc`. Keep the accents. The mascot's name only when people already call the app by it.
+- It must fit 60 px at 12 px text (`labelWidth()` in `kit/tools/app-json.mjs` estimates it; `app-json.mjs` fails when it does not, and
+  `new-app.mjs` asks for `--short`).
+- It goes to the manifest's `short_name` (Android) and to `<meta name="apple-mobile-web-app-title">` (the name an iPhone suggests on
+  "Add to Home Screen"; without the tag it suggests the page title, which is cut). Both written by `app-json.mjs --write`.
+- The full name stays where there is room: `<title>`, the manifest's `name` (the install prompt and the splash screen).
 
 ## 9. Tests and checks
 `npm test` runs, in order:
@@ -197,7 +248,10 @@ Commits use the GitHub noreply email in the repo-local git config, never a work 
 | Install help | one generic line (heladero, padel, gym); iPhone only (eco); none (mellis) | iPhone text on iPhone, menu text elsewhere | Each player sees the steps for their phone. |
 | Short screens | `max-height: 700px` (gym); 700–760 px (mellis); none (padel, heladero, eco) | one floor, 360×640 and 640×360, checked by the browser test (section 10); any media query that gets there | A floor that is tested beats a media query nobody checks. Below it the app may be cramped. |
 | PNG favicon | `icon-192.png` (padel, heladero); `favicon-32.png` (eco, mellis); none (gym) | `favicon-32.png` | Small and sharp in a tab. |
-| Maskable icon | `icon-512.png` reused (padel, gym, heladero); its own file (eco, mellis) | its own `maskable-512.png` | The favicon can fill its tile and the maskable one stays in the safe circle. |
+| Maskable icon | `icon-512.png` reused (padel, gym, heladero); its own file (eco, mellis) | its own `maskable-192.png` and `maskable-512.png` | The favicon can fill its tile and the maskable one stays in the safe circle. |
+| Icon art | rays and a ring (most), a padel court (padel), a gradient with the whole twins (mellis), the whole coin on cream (eco) | one flat colour and the real head, fitted by what is painted (section 8) | At 48 px the scenery competed with the face, and the mascot took as little as 47 % of the tile. |
+| Name under the icon | the app's name (`Padel Score`, `School Menu`, `Camí a Lluc`) | one short word (`Padel`, `Menú`, `Lluc`) | A launcher's line is about 68 px: the long ones were cut. |
+| Dark background | a blurred halo in each app's own colour; none (padel, gym, heladero, eco) | the kit's `--kit-rim` | Crisp at 32 px, and one look for the family. |
 | Icon rasterizer | uv and resvg-py (padel, gym, heladero); by hand (eco, mellis) | Chrome through playwright-core | Node and Chrome only. |
 | Browser test | `playwright` with its own Chromium (padel); none (others) | `playwright-core` with Chrome | No browser download; the same Chrome as the other scripts. |
 | Fonts | Google Fonts in every app | system fonts in the skeleton | The first paint needs no third party. `sw.js` still caches Google Fonts for an app that adds one. |
@@ -228,11 +282,11 @@ checks the file and every place below, `--write` rewrites those places (only the
 | `name` | yes | the app's name | README `<h1>`, `const NAME`, the shelf |
 | `mascot` | yes | the mascot's name | `<title>` (`Name · Mascot`), the shelf's host |
 | `title` | no | `<title>`, `og:title`, manifest `name`. Default `name · mascot`. Set it when the mascot has the app's name: the audit's `title` check then accepts a title without ` · Mascot` because `app.json` says so | head, manifest |
-| `short` | no | the home-screen name. Default `name` | manifest `short_name` |
+| `short` | no | the name under the icon on a phone: one short word that fits a launcher's line (section 8). Default `name`, when it fits | manifest `short_name`, `apple-mobile-web-app-title` |
 | `pitch` | yes | one line in English | README, `og:description`, the shelf's default blurb, `og.png` |
 | `description` | yes | one sentence in the default language | `<meta name="description">`, manifest `description` |
 | `langs`, `lang` | yes | the languages in the app's order, and the default | `<html lang>`, manifest `lang`, README `▶ Play` line |
-| `colors` | yes | `light`, `dark` (theme-color); `theme` (manifest); `background` (default `light`); `og`, `ogInk` (link preview, default `theme`, white); `icon` (icon background, default `theme`). `#rrggbb` | head, manifest, `og.mjs`, `make-icons.mjs` |
+| `colors` | yes | `light`, `dark` (theme-color); `theme` (manifest); `background` (default `light`); `og`, `ogInk` (link preview, default `theme`, white); `icon` (the flat colour of the icon tile, default `theme`); `ink` (the mascot's outline colour: the icon's thicker outline). `#rrggbb` | head, manifest, `og.mjs`, `make-icons.mjs` |
 | `url`, `repo` | yes | the live URL (ending in `/`), the GitHub repo | `og:url`, `og:image`, README |
 | `prefix` | no | the `localStorage` prefix. Default `id`; an older app keeps its own | `const STORE`, the kit, the backup |
 | `birthday` | no | `MM-DD`, the day the app first went live | the party hat (`Kit.season`) |

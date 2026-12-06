@@ -1,7 +1,7 @@
 // Turns a fresh copy of the skeleton into a new RV Labs app, in place:
 //   node scripts/new-app.mjs --id star-cards --name "Star Cards" --mascot Nova [options]
 // Options (all optional):
-//   --short "Stars"      short_name for the home screen (default: the name)
+//   --short "Stars"      the name under the icon on a phone: one short word (default: the name, when it is short enough)
 //   --prefix stars       the localStorage prefix (default: the id; only an older app moving in keeps its own)
 //   --color "#c2185b"    the app's main colour: buttons, brand, icon background, link preview (default: DOS blue)
 //   --ink "#ffffff"      a readable colour on --color, for the link preview (default: yellow)
@@ -19,6 +19,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync, rmSync, existsSync 
 import { execFileSync } from 'node:child_process';
 import { join, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { labelWidth, LABEL_MAX } from '../kit/tools/app-json.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -42,6 +43,8 @@ if (!/^[a-z][a-z0-9.-]*$/.test(NEW.prefix)) die('--prefix: lower case, digits, d
 for (const k of ['color', 'ink', 'light', 'dark']) if (!/^#[0-9a-f]{6}$/.test(NEW[k])) die(`--${k} must be #rrggbb`);
 if (!/^\d{2,5}$/.test(NEW.port)) die('--port must be a number');
 if (/['"<>`\\]/.test(NEW.name + NEW.short + NEW.mascot)) die('names cannot contain quotes, < > or backslashes');
+// The name under the icon on a phone: one short word, or a launcher cuts it ("School Me…").
+if (labelWidth(NEW.short) > LABEL_MAX) die(`"${NEW.short}" is too long for the line under the icon on a phone: add --short with one short word ("Stars")`);
 if (/["<>\\]/.test(NEW.pitch + NEW.description)) die('--pitch and --description cannot contain double quotes, < > or backslashes');
 if (!existsSync(join(root, 'scripts', 'new-app.mjs')) || !readFileSync(join(root, 'app.js'), 'utf8').includes(`const ID = '${OLD.id}'`)) die('this is not a fresh copy of the skeleton');
 
@@ -100,7 +103,8 @@ const oldApp = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8'));
 const app = {
   id: NEW.id, name: NEW.name, mascot: NEW.mascot, ...(NEW.short !== NEW.name ? { short: NEW.short } : {}),
   pitch: NEW.pitch, description: NEW.description, langs: oldApp.langs, lang: oldApp.lang,
-  colors: { light: NEW.light, dark: NEW.dark, theme: NEW.color, og: NEW.color, ogInk: NEW.ink },
+  // icon: the flat colour of the icon tile. ink: the mascot's outline colour (Pip's, until the new mascot is drawn).
+  colors: { light: NEW.light, dark: NEW.dark, theme: NEW.color, og: NEW.color, ogInk: NEW.ink, icon: NEW.color, ink: oldApp.colors.ink },
   url: `https://grojasv.github.io/${NEW.id}/`, repo: `https://github.com/grojasv/${NEW.id}`,
   ...(NEW.prefix !== NEW.id ? { prefix: NEW.prefix } : {}),
   birthday: today.slice(5),
@@ -154,7 +158,9 @@ try {
 } catch { console.log('(icons not redrawn: run `npm install`, then `npm run icons` and `npm run og`)'); }
 console.log(`
 ${NEW.name} (${NEW.id}) is ready to make your own. Left to do by hand:
- 1. Draw ${NEW.mascot} in mascot.js (same API: svg(pose), head(pose), the part classes), then \`npm run icons\`.
+ 1. Draw ${NEW.mascot} in mascot.js (same API: svg(pose), head(pose), the part classes; sparkles, steam and shadows get the class
+    mascot-deco), set app.json colors.ink to its outline colour and colors.icon to a flat colour its head stands out on, then
+    \`npm run icons\`, and look at icons/maskable-192.png small (the skeleton's docs/CONVENTIONS.md § 8: the family rules).
  2. Check app.json (pitch, description, shelf.blurb, birthday), then \`node kit/tools/app-json.mjs --write\`. Move the costume
     anchors onto ${NEW.mascot} and look at \`node kit/tools/costumes.mjs --out costumes.png\` (the skeleton's docs/KIT.md).
  3. Rewrite data/lines.json in ${NEW.mascot}'s voice, the hello and mascotLabel strings in app.js, and the news text,

@@ -132,3 +132,14 @@ svg[data-kit-costume] { overflow: visible; }
 @media (prefers-reduced-motion: reduce) {
   .kit-sheet[open], .kit-spin, .kit-jump, .kit-party img { animation: none !important; }
 }
+
+/* ---------- the mascot's rim on a dark background (1.4) ----------
+ * A mascot's dark outline, hair or clothes sink into a dark background. --kit-rim is a thin warm edge round whatever it is put on
+ * (four hard shadows, one to each side: crisp, where a blurred glow goes hazy at 32 px). The app sets it on its mascot in its
+ * dark theme only, and nothing on light: the usual way is the app's own token, --halo: none on light, --halo: var(--kit-rim)
+ * on dark, and filter: var(--halo) on the mascot, the toast's head and wherever else the mascot shows.
+ * --kit-rim-ink changes the colour (set it on :root). */
+:root {
+  --kit-rim-ink: rgb(245 231 204 / 78%);
+  --kit-rim: drop-shadow(1px 0 0 var(--kit-rim-ink)) drop-shadow(-1px 0 0 var(--kit-rim-ink)) drop-shadow(0 1px 0 var(--kit-rim-ink)) drop-shadow(0 -1px 0 var(--kit-rim-ink));
+}

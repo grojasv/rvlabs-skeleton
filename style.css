@@ -16,7 +16,7 @@
   --grid: rgb(0 0 168 / 7%);
   --bar: rgb(238 243 255 / 94%);
   --pop: 3px 4px 0 var(--edge);
-  --halo: none;          /* around the mascot: needed on a dark background, where the ink outline disappears */
+  --halo: none;          /* round the mascot: the kit's thin warm rim (--kit-rim) on the dark theme, where its ink would sink in */
   --font: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --gap: clamp(10px, 3.2vw, 16px);
 }
@@ -24,13 +24,13 @@
   :root:not([data-theme="light"]) {
     --bg: #0b0b3d; --ink: #eef3ff; --muted: #a9b0e6; --card: #17175c; --edge: #000018;
     --brand: #fefe54; --on-brand: #0b0b3d; --grid: rgb(84 254 254 / 8%); --bar: rgb(11 11 61 / 94%);
-    --halo: drop-shadow(0 0 1.5px #c8d6ff) drop-shadow(0 0 1px #c8d6ff);
+    --halo: var(--kit-rim);
   }
 }
 :root[data-theme="dark"] {
   --bg: #0b0b3d; --ink: #eef3ff; --muted: #a9b0e6; --card: #17175c; --edge: #000018;
   --brand: #fefe54; --on-brand: #0b0b3d; --grid: rgb(84 254 254 / 8%); --bar: rgb(11 11 61 / 94%);
-  --halo: drop-shadow(0 0 1.5px #c8d6ff) drop-shadow(0 0 1px #c8d6ff);
+  --halo: var(--kit-rim);
 }
 
 * { box-sizing: border-box; }

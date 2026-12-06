@@ -29,11 +29,12 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 | `backup.js` | Export the player's data to a file (share sheet or download) and import it back, with checks and a confirmation. |
 | `season.js` | Seasonal costumes on the mascot: Santa hat, party hat, rose, witch hat, sunglasses. |
 | `secrets.js` | Five quick taps on the mascot; the Konami code or a long press on the version starts the party. |
-| `kit.css` | The styles of all of the above. |
+| `kit.css` | The styles of all of the above, and `--kit-rim` (1.4): the mascot's thin warm rim for a dark background. |
 | `VERSION`, `MANIFEST.json` | The kit's version and a SHA-256 for every file. |
 | `tools/check.mjs` | Checks that `kit/` is an untouched copy (the app's CI runs it). |
 | `tools/app-json.mjs` | Checks `app.json` and every place that repeats it; `--write` rewrites those places. |
 | `tools/costumes.mjs` | A contact sheet of the mascot in every costume and pose, light and dark, to tune the costume anchors. |
+| `tools/icons.mjs` | The app's icons and its portrait (1.4), drawn from the mascot the same way in every app: `npm run icons`. |
 
 | `speech.js` | The voice: a recorded clip when the line has one, else the phone's best voice; a voice picker for More. Works alone. |
 | `tools/speech.mjs` | Records the app's lines with an open-source voice (Piper) into `speech/`; `--check` is part of `npm test`. |
@@ -476,6 +477,27 @@ It bumps the version in every place the conventions keep it: `const VERSION` in 
 with it, an `## [Unreleased]` section on top, no `app.json`: it says what it found and writes nothing. `data/news.json` is not touched
 (a line there is for players, written by a person). The kit-update workflow uses it; use it by hand for any release.
 
+### tools/icons.mjs (1.4)
+```sh
+npm run icons                               # the app's scripts/make-icons.mjs, which calls makeIcons()
+node kit/tools/icons.mjs [app] --out /tmp/x # an app with a mascot.js: draw them somewhere else first, to compare
+node kit/tools/icons.mjs [app] --check      # the files are there, the manifest lists them, they were made by this tool
+```
+One recipe for every app's icons, so the eight read as a family on a home screen ([CONVENTIONS.md § 8](CONVENTIONS.md#8-the-mascot),
+"The icon"): one flat colour (`app.json` `colors.icon`), the mascot's real head without its decoration and with a thicker outline in
+its ink (`colors.ink`), fitted by what is painted: 85 % of an ordinary tile, inside the safe circle of a maskable one. It writes
+`icons/icon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `maskable-192.png`, `maskable-512.png`,
+the manifest's `icons` list, and `docs/mascot.svg`: the whole mascot in the 238 × 220 frame all the apps share (the same height,
+the feet on one line), for the README and the rvlabs.app shelf. Google Chrome measures the drawing and makes the PNGs (playwright-core).
+
+```js
+import { makeIcons } from '../kit/tools/icons.mjs';
+await makeIcons({ root, head, whole, bg: app.colors.icon, ink: app.colors.ink, deco: ['.duro-arm', '.duro-leg'] });
+```
+`head` and `whole` are standalone SVG strings (`Mascot.head('idle')`, `Mascot.svg('cheer')`; a hub builds them from its own drawing).
+`deco` adds selectors to treat as decoration, on top of `mascot-deco` and the names the first mascots used (`DECO`). `out` writes
+somewhere else. `checkIcons(root)` is what `scripts/validate.mjs` and the audit's `icon-recipe` check run.
+
 ## Kit updates by themselves (1.3)
 
 When the skeleton releases a kit and an app's tests pass with it, the app updates and goes live with no action from the owner. If the
@@ -761,3 +783,21 @@ whose tap area already reaches the links and buttons around it (two lines of lin
 more room, and the footer is the kit's; the result says how many.
 `--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
 making the control look different unless you mean to.
+
+## Upgrading from 1.3.2 to 1.4.0
+
+The family rules: what a study of the eight mascots side by side, and of their icons on a phone's home screen, decided on 2026-12-06
+([CONVENTIONS.md § 8](CONVENTIONS.md#8-the-mascot)). **Not installed by itself in one respect:** `kit/tools/app-json.mjs` now writes one
+more tag in the head region and checks the name under the icon, so an app's `npm test` fails with 1.4.0 until step 1 is done. The
+kit-update workflow then leaves that app on 1.3.2 (it commits only when the tests pass). The eight apps were moved by hand.
+
+| # | Where | What 1.4.0 adds | What an app does |
+|---|---|---|---|
+| 1 | tools/app-json.mjs | `<meta name="apple-mobile-web-app-title">` in the head region, from `short`. `short` (or `name` without it) must fit a launcher's line: about 60 px. `colors.ink`. | Set `short` to one short word. `node kit/tools/app-json.mjs --write` (it also removes a tag written by hand outside the region). |
+| 2 | tools/icons.mjs (new) | One icon recipe and one portrait frame. | `scripts/make-icons.mjs` becomes a few lines that call `makeIcons()` (the skeleton's is the model). Set `colors.icon` (flat, distinct) and `colors.ink`. Mark the mascot's decoration `mascot-deco`. `npm run icons`, look at them, and link `icons/favicon-32.png` as the PNG favicon. |
+| 3 | kit.css | `--kit-rim`, the thin warm rim. | In the app's stylesheet: `--halo: var(--kit-rim)` in the dark theme (both blocks), `none` in light; `filter: var(--halo)` on the mascot and the toast's head. An app that had no halo gets one. A browser test that looked for the old halo's colour looks for `rgba(245, 231, 204, 0.78)`. |
+| — | scripts/validate.mjs | The skeleton's checks its icons with `checkIcons()`. | Optional: add the same two lines. |
+| — | scripts/audit.mjs | New checks `icon-recipe` and `label` (safe). | Both pass once steps 1 and 2 are done. |
+| — | rvlabs-website | The shelf takes each app's new `docs/mascot.svg` and wears the rim on its dark themes. | Copy `docs/mascot.svg` to the website's `assets/mascots/<id>.svg` after `npm run icons`. |
+
+Nothing else changes: no class, option or string is renamed, and an app that does none of the steps keeps working with 1.3.2.

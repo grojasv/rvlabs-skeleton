@@ -35,7 +35,7 @@ The shared parts are the RV Labs kit in `kit/` (`docs/KIT.md`): the skeleton is 
 - Smallest supported screen (conventions § 10): 360×640 portrait and 640×360 landscape. The browser test checks 360×640, 390×844, 412×915, 640×360 and 844×390, light and dark, text at 130 % on 360×640 and 160 % on 390×844. Look at 360×640 and 390×844 after any UI change. Run with `npm start` (port 8770).
 - Release: `VERSION` in `app.js`, a new section on top of `CHANGELOG.md` (Keep a Changelog + SemVer), `CACHE` in `sw.js` (`rvlabs-skeleton-<version>`),
   a line in `data/news.json` when a player would notice, new files in `SHELL`. All in the same commit as the change.
-- Icons and `docs/mascot.svg` come from `npm run icons`, the link preview from `npm run og`, `docs/phones.png` from `npm run shots`. Never edit them by hand; look at them after.
+- Icons and `docs/mascot.svg` come from `npm run icons` (the kit's one recipe, `kit/tools/icons.mjs`; the family rules for mascots, icons and the name under the icon are in `docs/CONVENTIONS.md` § 8), the link preview from `npm run og`, `docs/phones.png` from `npm run shots`. Never edit them by hand; look at them after.
 - Tooling is Node and Google Chrome only: no uv, no Python tools.
 - Commits use the GitHub noreply email (repo-local git config), never a work address.
 - Releases: `node kit/tools/release.mjs --patch|--minor --note "…"` bumps `VERSION`, `CACHE` and the CHANGELOG in one go.

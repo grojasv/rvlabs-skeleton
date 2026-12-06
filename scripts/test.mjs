@@ -612,7 +612,7 @@ test('new-app (1.3.2): a new app starts with the Sound button the right way roun
   const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-newapp-'));
   try {
     cpSync(root, tmp, { recursive: true, filter: (src) => !/[/\\](\.git|node_modules|speech)([/\\]|$)/.test(src.slice(root.length)) });
-    execFileSync(process.execPath, [join(tmp, 'scripts/new-app.mjs'), '--id', 'star-cards', '--name', 'Star Cards', '--mascot', 'Nova'], { cwd: tmp, stdio: 'ignore' });
+    execFileSync(process.execPath, [join(tmp, 'scripts/new-app.mjs'), '--id', 'star-cards', '--name', 'Star Cards', '--mascot', 'Nova', '--short', 'Stars'], { cwd: tmp, stdio: 'ignore' });
     const app = readFileSync(join(tmp, 'app.js'), 'utf8'), tb = readFileSync(join(tmp, 'scripts/test-browser.mjs'), 'utf8');
     assert.match(app, /const ID = 'star-cards'/, 'it is the new app');
     assert.match(app, /setAttribute\('aria-pressed', m \? 'false' : 'true'\)/, 'renderMute: "Sound" is pressed while the sound is on');
@@ -624,6 +624,61 @@ test('new-app (1.3.2): a new app starts with the Sound button the right way roun
 // ---------- kit 1.3: releases and kit updates by themselves ----------
 const tmpApps = [];
 // A small app of either shape, on disk: single (app.js) or hub (shared/app.js), with the heading style it uses.
+// ---------- kit 1.4.0: the family rules (icons, the name under the icon) ----------
+test('app-json (1.4.0): the name under the icon is one short word, and it reaches the manifest and the iPhone tag', async () => {
+  const { problems, headRegion, manifestFields, labelWidth, LABEL_MAX } = await import('../kit/tools/app-json.mjs');
+  const base = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8'));
+  for (const ok of ['Padel', 'Gym', 'Heladero', 'Mellis', 'Economía', 'Bitácora', 'Menú', 'Lluc', 'Skeleton']) assert.ok(labelWidth(ok) <= LABEL_MAX, `${ok} fits (${labelWidth(ok)})`);
+  for (const long of ['Padel Score', 'School Menu', 'Gym Coach', 'Camí a Lluc', 'Laboratorio Mellis']) assert.ok(labelWidth(long) > LABEL_MAX, `${long} is cut (${labelWidth(long)})`);
+  assert.deepEqual(problems({ ...base, short: 'Stars' }), []);
+  assert.match(problems({ ...base, short: 'School Menu' }).join(), /too long for the line under the icon/);
+  const noShort = { ...base, name: 'A Rather Long Name' }; delete noShort.short;
+  assert.match(problems(noShort).join(), /too long for the line under the icon/, 'the default label (the name) is checked too');
+  assert.match(headRegion({ ...base, short: 'Menú' }), /<meta name="apple-mobile-web-app-title" content="Menú">/);
+  assert.equal(manifestFields({ ...base, short: 'Menú' }).short_name, 'Menú');
+  assert.deepEqual(problems({ ...base, colors: { ...base.colors, ink: '#14124a' } }), []);
+  assert.match(problems({ ...base, colors: { ...base.colors, ink: 'navy' } }).join(), /colors is not valid/);
+});
+test('app-json (1.4.0): --write moves a hand-written apple-mobile-web-app-title into the region', async () => {
+  const { write, compare } = await import('../kit/tools/app-json.mjs');
+  const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-label-'));
+  try {
+    const j = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8'));
+    const html = readFileSync(join(root, 'index.html'), 'utf8').replace('<link rel="manifest"', '<meta name="apple-mobile-web-app-title" content="Old Name">\n  <link rel="manifest"');
+    writeFileSync(join(tmp, 'index.html'), html);
+    write(tmp, { ...j, short: 'Stars' });
+    const out = readFileSync(join(tmp, 'index.html'), 'utf8');
+    assert.equal((out.match(/apple-mobile-web-app-title/g) || []).length, 1, 'one tag only');
+    assert.match(out, /<meta name="apple-mobile-web-app-title" content="Stars">/);
+    assert.ok(compare(tmp, { ...j, short: 'Stars' }).filter((r) => r.where.startsWith('index.html')).every((r) => r.ok));
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+});
+test('icons (1.4.0): the app has the icons the kit makes, listed in the manifest, and the checker says what is wrong', async () => {
+  const { checkIcons, ICONS, FRAME, DECO } = await import('../kit/tools/icons.mjs');
+  assert.deepEqual(checkIcons(root), []);
+  assert.ok(DECO.includes('.mascot-deco'));
+  const svg = readFileSync(join(root, 'icons/icon.svg'), 'utf8'), app = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8'));
+  assert.ok(svg.includes(`<rect width="512" height="512" fill="${app.colors.icon}"/>`), 'one flat colour to every edge');
+  assert.ok(!/<polygon points="256,256/.test(svg) && svg.includes(`flood-color="${app.colors.ink}"`), 'no rays; the outline in the mascot\'s ink');
+  assert.ok(readFileSync(join(root, 'docs/mascot.svg'), 'utf8').startsWith(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FRAME.w} ${FRAME.h}"`));
+  const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-icons-'));
+  try {
+    mkdirSync(join(tmp, 'icons')); mkdirSync(join(tmp, 'docs'));
+    writeFileSync(join(tmp, 'manifest.webmanifest'), JSON.stringify({ icons: ICONS.slice(0, 2) }));
+    writeFileSync(join(tmp, 'icons/icon.svg'), '<svg/>'); writeFileSync(join(tmp, 'docs/mascot.svg'), '<svg viewBox="0 0 200 220"/>');
+    const bad = checkIcons(tmp).join('\n');
+    for (const re of [/maskable-192\.png is missing/, /"icons" is not the list/, /icon\.svg was not made by/, /not in the shared 238 × 220 frame/]) assert.match(bad, re);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+});
+test('kit.css (1.4.0): the rim is four hard shadows in a warm ink, and the skeleton wears it on dark only', () => {
+  const css = readFileSync(join(root, 'kit/kit.css'), 'utf8'), own = readFileSync(join(root, 'style.css'), 'utf8');
+  const rim = css.match(/--kit-rim: ([^;]+);/)[1];
+  assert.equal((rim.match(/drop-shadow\(/g) || []).length, 4);
+  assert.ok(!/drop-shadow\([^)]*\b0 0 [1-9]/.test(rim), 'no blur');
+  assert.equal((own.match(/--halo: var\(--kit-rim\);/g) || []).length, 2, 'dark by the system and dark by choice');
+  assert.match(own, /--halo: none;/);
+});
+
 function fixture({ hub = false, version = '0.3.4', sep = ' - ', id = 'star-cards', kit = null, edit } = {}) {
   const d = mkdtempSync(join(tmpdir(), 'rvlabs-release-'));
   tmpApps.push(d);

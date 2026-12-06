@@ -1,15 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<style>.mascot-deco,.mascot-shadow,.mascot-spark,.mascot-steam,.mascot-confetti,.mascot-dots,.mascot-drop,.mascot-glow,.mascot-puffs,.mascot-puff,.mascot-zzz,.mascot-mark,.mascot-bubbles{display:none!important}</style>
+<defs><filter id="edge" filterUnits="userSpaceOnUse" x="0" y="0" width="512" height="512" color-interpolation-filters="sRGB">
+<feGaussianBlur in="SourceAlpha" stdDeviation="4.69"/>
+<feComponentTransfer result="grown"><feFuncA type="linear" slope="14" intercept="-1.1"/></feComponentTransfer>
+<feFlood flood-color="#14124a"/><feComposite in2="grown" operator="in"/>
+<feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
 <rect width="512" height="512" fill="#0000a8"/>
-<polygon points="256,256 656.0,256.0 642.4,359.5" fill="#2424b4"/><polygon points="256,256 602.4,456.0 538.8,538.8" fill="#2424b4"/><polygon points="256,256 456.0,602.4 359.5,642.4" fill="#2424b4"/><polygon points="256,256 256.0,656.0 152.5,642.4" fill="#2424b4"/><polygon points="256,256 56.0,602.4 -26.8,538.8" fill="#2424b4"/><polygon points="256,256 -90.4,456.0 -130.4,359.5" fill="#2424b4"/><polygon points="256,256 -144.0,256.0 -130.4,152.5" fill="#2424b4"/><polygon points="256,256 -90.4,56.0 -26.8,-26.8" fill="#2424b4"/><polygon points="256,256 56.0,-90.4 152.5,-130.4" fill="#2424b4"/><polygon points="256,256 256.0,-144.0 359.5,-130.4" fill="#2424b4"/><polygon points="256,256 456.0,-90.4 538.8,-26.8" fill="#2424b4"/><polygon points="256,256 602.4,56.0 642.4,152.5" fill="#2424b4"/>
-<circle cx="256" cy="293.6" r="197" fill="#fefe54" stroke="#14124a" stroke-width="8"/>
-<svg x="21" y="21" width="470" height="470" xmlns="http://www.w3.org/2000/svg" viewBox="3 20 194 194" class="mascot-svg mascot-head pose-idle" role="img" aria-label="Pip"><ellipse class="mascot-shadow" cx="100" cy="212" rx="48" ry="6" fill="#14124a" opacity="0.16"/>
+<g filter="url(#edge)"><svg x="37.19" y="34.92" width="437.61" height="437.61" overflow="visible" xmlns="http://www.w3.org/2000/svg" viewBox="3 20 194 194" class="mascot-svg mascot-head pose-idle" role="img" aria-label="Pip"><ellipse class="mascot-shadow" cx="100" cy="212" rx="48" ry="6" fill="#14124a" opacity="0.16"/>
     <g class="mascot-body">
       <ellipse cx="80" cy="203" rx="13" ry="7" fill="#0000a8" stroke="#14124a" stroke-width="3.5"/>
       <ellipse cx="120" cy="203" rx="13" ry="7" fill="#0000a8" stroke="#14124a" stroke-width="3.5"/>
       
-      <clipPath id="mclip0"><path d="M84,56 L84,84.2 A60,60 0 1 0 116,84.2 L116,56 Z"/></clipPath>
+      <clipPath id="mclip0-i"><path d="M84,56 L84,84.2 A60,60 0 1 0 116,84.2 L116,56 Z"/></clipPath>
       <path d="M84,56 L84,84.2 A60,60 0 1 0 116,84.2 L116,56 Z" fill="#f2fdff"/>
-      <g clip-path="url(#mclip0)">
+      <g clip-path="url(#mclip0-i)">
         <path d="M30,156 q14,-7 28,0 t28,0 t28,0 t28,0 t28,0 V214 H30 Z" fill="#54fefe"/>
         <path d="M30,180 q20,-6 40,0 t40,0 t40,0 t40,0 V214 H30 Z" fill="#1fc4e4" opacity="0.55"/>
         <path d="M44,160 q10,-5 20,0" fill="none" stroke="#c8ffff" stroke-width="4" stroke-linecap="round"/>
@@ -38,5 +42,5 @@
       </g></g>
       <g class="mascot-mouth"><path d="M88,136 Q100,152 112,136 Q100,140 88,136 Z" fill="#5a1035" stroke="#14124a" stroke-width="3.5" stroke-linejoin="round"/></g>
     </g>
-    </svg>
+    </svg></g>
 </svg>

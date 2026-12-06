@@ -17,7 +17,7 @@ From nothing to a new RV Labs app on GitHub Pages. About fifteen minutes before 
 node scripts/new-app.mjs --id star-cards --name "Star Cards" --mascot Nova --color "#c2185b" --ink "#ffffff" \
   --light "#fff4f8" --dark "#22101a" --port 8771
 ```
-Only `--id`, `--name` and `--mascot` are required; `--short` (home screen name), `--pitch` (one line in English), `--description` (one sentence in Spanish)
+Only `--id`, `--name` and `--mascot` are required; `--short` (the name under the icon on a phone: one short word, needed when the name is long), `--pitch` (one line in English), `--description` (one sentence in Spanish)
 and `--prefix` (storage prefix, only for an older app moving in) exist too.
 Add `--dry` to see what would change. It:
 - replaces the id, name, mascot name, colours, URLs and port in every file, and builds the brand in the top bar from the name;
@@ -34,7 +34,9 @@ Then check that nothing broke: `npm test`.
 
 ## 3. The hand work it prints
 1. **Draw the mascot** in `mascot.js`. Keep the API: `svg(pose)`, `head(pose)`, `POSES` with at least `idle` and `cheer`, `NAME`, and the part classes
-   (`mascot-body`, `mascot-eyes`, `mascot-pupils`, `mascot-mouth`). Then `npm run icons`, and look at the icons at 16, 32 and 192 px.
+   (`mascot-body`, `mascot-eyes`, `mascot-pupils`, `mascot-mouth`). Mark sparkles, steam and shadows `mascot-deco`, set `colors.ink` (its outline colour) and `colors.icon` (a flat colour
+   its head stands out on, unlike the other apps') in `app.json`. Then `npm run icons`, and look at the icons at 16, 32 and 48 px, the maskable one too.
+   The family rules are in [CONVENTIONS.md § 8](CONVENTIONS.md#8-the-mascot).
 2. **Describe the app** in `app.json`: `pitch` (EN), `description` (ES), `shelf.blurb`, `birthday`. Then `node kit/tools/app-json.mjs --write`.
    **Dress the mascot:** move the `costume` anchors in `app.json` onto it and look at `node kit/tools/costumes.mjs --out costumes.png`
    (every season, every pose, light and dark; the skeleton's `docs/KIT.md` explains the anchors). Write the `secret` pool in `data/lines.json`.

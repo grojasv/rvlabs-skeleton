@@ -1,14 +1,14 @@
 // app.json: one small file at the app's root that says what the app is. This tool checks it against the schema
 // (docs/CONVENTIONS.md § 13 in the skeleton) and checks that every place that repeats it agrees:
 //   index.html    <html lang>, and the marked region <!-- app.json --> … <!-- /app.json --> in <head>: theme-color (light, dark),
-//                 <title>, meta description, og:type/url/title/description/image(+size), twitter:card; the intro's data-id
+//                 <title>, meta description, apple-mobile-web-app-title (the name under the icon), og:type/url/title/description/image(+size), twitter:card; the intro's data-id
 //   manifest      name, short_name, description, lang, background_color, theme_color
 //   README.md     the marked region <!-- app.json --> … <!-- /app.json -->: the <h1>, the pitch and the ▶ Play line
 //   app.js        const ID, const STORE, const NAME (when the app has them), sw.js CACHE prefix, package.json name
 //   node kit/tools/app-json.mjs [app folder] [--write] [--json]
 // --write rewrites those generated spots from app.json (only them: never free text). The first --write also puts the
 // markers in, replacing the tags it finds. The app folder defaults to the one that holds this kit.
-//   import { load, schema, problems, expected, compare, write } from './app-json.mjs'
+//   import { load, schema, problems, expected, compare, write, labelWidth, LABEL_MAX } from './app-json.mjs'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,19 +22,39 @@ const LANGS = ['es', 'ca', 'en'];
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const str = (v) => typeof v === 'string' && v.trim().length > 0;
 
+// ---------- the name under the icon ----------
+// A launcher gives the label one line of about 68 px (Pixel) to 76 px (iPhone, Samsung) at 12 to 13 px text, and cuts the rest
+// with "…". No font is at hand in Node, so the width is estimated from the letters, at 12 px in a system font: near enough to
+// tell "Menú" from "School Menu". 60 leaves room on every launcher.
+export const LABEL_MAX = 60;
+export function labelWidth(s) {
+  let w = 0;
+  for (const ch of String(s).normalize('NFC')) {
+    const c = ch.normalize('NFD')[0];
+    if (/[iíìïlj.,:;'!|·]/.test(ch) || /[ilj]/.test(c)) w += 0.26;
+    else if (/[ftr ]/.test(c)) w += 0.36;
+    else if (/[mw]/.test(c)) w += 0.86;
+    else if (/[MW]/.test(c)) w += 0.92;
+    else if (/[A-Z]/.test(c)) w += 0.68;
+    else if (/[0-9]/.test(c)) w += 0.62;
+    else w += 0.56;
+  }
+  return Math.round(w * 12 * 10) / 10;
+}
+
 // ---------- the schema: [field, required, check, what it is] ----------
 export const schema = [
   ['id', true, (v) => /^[a-z][a-z0-9-]*$/.test(v || ''), 'the repo name, kebab-case: URL, cache name, intro key'],
   ['name', true, str, 'the app name ("Padel Score")'],
   ['mascot', true, str, 'the mascot\'s name ("Bolo", "El Titán", "The twins")'],
   ['title', false, str, '<title>, og:title and the manifest name. Default "name · mascot"'],
-  ['short', false, str, 'the manifest short_name (home screen). Default: name'],
+  ['short', false, str, 'the name under the icon on a phone (manifest short_name, apple-mobile-web-app-title): one short word that fits a launcher\'s line. Default: name'],
   ['pitch', true, str, 'one line in English: README, og:description, the shelf\'s default blurb'],
   ['description', true, str, 'one sentence in the default language: meta description and manifest description'],
   ['langs', true, (v) => Array.isArray(v) && v.length > 0 && v.every((l) => LANGS.includes(l)) && new Set(v).size === v.length, 'the languages in the app\'s order, from es, ca, en'],
   ['lang', true, (v, j) => LANGS.includes(v) && (j.langs || []).includes(v), 'the default language (one of langs)'],
-  ['colors', true, (v) => isObj(v) && ['light', 'dark', 'theme'].every((k) => HEX.test(v[k] || '')) && ['background', 'og', 'ogInk', 'icon'].every((k) => v[k] == null || HEX.test(v[k])),
-    '{ light, dark: theme-color; theme: manifest theme_color; background: manifest background_color (default light); og, ogInk: link preview (default theme, #ffffff); icon: icon background (default theme) } as #rrggbb'],
+  ['colors', true, (v) => isObj(v) && ['light', 'dark', 'theme'].every((k) => HEX.test(v[k] || '')) && ['background', 'og', 'ogInk', 'icon', 'ink'].every((k) => v[k] == null || HEX.test(v[k])),
+    '{ light, dark: theme-color; theme: manifest theme_color; background: manifest background_color (default light); og, ogInk: link preview (default theme, #ffffff); icon: the flat colour of the icon tile (default theme); ink: the mascot\'s outline colour, for the icon\'s thicker outline } as #rrggbb'],
   ['url', true, (v) => /^https:\/\/[^\s]+\/$/.test(v || ''), 'the live URL, ending in /'],
   ['repo', true, (v) => /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(v || ''), 'the GitHub repo URL'],
   ['prefix', false, (v) => /^[a-z][a-z0-9.-]*$/.test(v || ''), 'the localStorage prefix. Default: id (an older app keeps its own)'],
@@ -59,6 +79,8 @@ export function problems(j) {
     if (!ok(j[k], j)) out.push(k === 'sound' ? Sound.check(j[k]).map((x) => `app.json: ${x}`).join('\n') : `app.json: ${k} is not valid (${what})`);
   }
   for (const k of Object.keys(j)) if (!KNOWN.has(k)) out.push(`app.json: unknown field ${k}`);
+  const label = j.short || j.name;
+  if (str(label) && labelWidth(label) > LABEL_MAX) out.push(`app.json: "${label}" is too long for the line under the icon on a phone (about ${labelWidth(label)} px, room for ${LABEL_MAX}): set "short" to one short word ("Padel", "Menú")`);
   return out;
 }
 
@@ -89,6 +111,7 @@ export function headRegion(j, ogQuery = '') {
   <meta name="theme-color" content="${j.colors.dark}" media="(prefers-color-scheme: dark)">
   <title>${esc(d.title)}</title>
   <meta name="description" content="${esc(j.description)}">
+  <meta name="apple-mobile-web-app-title" content="${esc(d.short)}">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${esc(j.url)}">
   <meta property="og:title" content="${esc(d.title)}">
@@ -126,7 +149,7 @@ export function shelf(j) {
 
 // ---------- compare and write ----------
 const REGION = /<!-- app\.json[^>]*-->[\s\S]*?<!-- \/app\.json -->/;
-const HEAD_TAGS = [/<meta name="theme-color"[^>]*>/g, /<title>[^<]*<\/title>/g, /<meta name="description"[^>]*>/g, /<meta property="og:[^"]+"[^>]*>/g, /<meta name="twitter:card"[^>]*>/g];
+const HEAD_TAGS = [/<meta name="theme-color"[^>]*>/g, /<title>[^<]*<\/title>/g, /<meta name="description"[^>]*>/g, /<meta name="apple-mobile-web-app-title"[^>]*>/g, /<meta property="og:[^"]+"[^>]*>/g, /<meta name="twitter:card"[^>]*>/g];
 const README_BLOCK = /<h1 align="center">[\s\S]*?▶ Play[\s\S]*?<\/p>/;
 const read = (dir, f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : null);
 const CONSTS = (j) => ({ ID: j.id, STORE: derived(j).prefix, NAME: j.name });
@@ -167,7 +190,12 @@ export function write(dir, j) {
   if (html != null) {
     let s = html.replace(/<html lang="[^"]*"/, `<html lang="${j.lang}"`);
     const q = (s.match(/og:image" content="[^"?]*(\?[^"]*)"/) || [])[1] || '';
-    if (REGION.test(s)) s = s.replace(REGION, headRegion(j, q));
+    if (REGION.test(s)) {
+      // The home-screen name joined the region with kit 1.4: a tag an app wrote by hand outside it goes.
+      const at = s.search(REGION), len = s.match(REGION)[0].length;
+      const stray = (part) => part.replace(/^[ \t]*<meta name="apple-mobile-web-app-title"[^>]*>[ \t]*\n/gm, '');
+      s = stray(s.slice(0, at)) + headRegion(j, q) + stray(s.slice(at + len));
+    }
     else {
       // First time: every line that holds only one of those tags goes, and the region takes the place of the first one.
       const lines = s.split('\n');

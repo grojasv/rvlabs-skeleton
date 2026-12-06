@@ -351,7 +351,7 @@ for (const dark of [false, true]) await test('secrets: with reduced motion nothi
   await page.locator('#heroMascot.kit-glow').waitFor({ state: 'attached' });
   const filter = await page.locator('#heroMascot').evaluate((e) => getComputedStyle(e).filter);
   assert.match(filter, /rgb\(255, 210, 63\)/, `the glow wins over the app's .mascot filter (${filter})`);
-  if (dark) assert.match(filter, /rgb\(200, 214, 255\)/, 'and the app\'s own halo stays under it');
+  if (dark) assert.match(filter, /rgba\(245, 231, 204, 0\.78\)/, 'and the app\'s own rim (the kit\'s --kit-rim, on dark) stays under it');
   assert.equal(await page.locator('#heroMascot.kit-spin, #heroMascot.kit-jump, .kit-confetti').count(), 0);
   await page.evaluate(() => Kit.secrets.party());
   await page.locator('.kit-party-calm').waitFor();
