@@ -6,8 +6,10 @@
 // 640×360 and 844×390, light and dark; the main action on screen without scrolling at 360×640; text at 130 % on 360×640
 // and 160 % on 390×844. Any page error fails the test.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { serve, ROOT } from './serve.mjs';
 
 let chromium;
@@ -37,10 +39,15 @@ async function test(name, { width = 390, height = 844, dark = false, motion = 'n
     try {
       if (!sessionStorage.getItem('test.init')) { sessionStorage.setItem('test.init', '1'); localStorage.setItem(`${id}.mute`, 'true'); for (const [k, v] of Object.entries(s || {})) localStorage.setItem(`${id}.${k}`, JSON.stringify(v)); }
     } catch { /* about:blank and data: pages have no storage */ }
-    requestAnimationFrame(() => {
-      const top = document.querySelector('.top');
-      window.__firstFrame = { intro: document.documentElement.classList.contains('kit-intro'), hubShown: !!top && getComputedStyle(top).visibility !== 'hidden' };
-    });
+    // The first frame that can show the hub's top bar. A frame can run before <html> or .top exist, while the blocking
+    // kit/intro.js in <head> still loads, or before a stylesheet has loaded: nothing of the app can be painted then (a pending
+    // stylesheet blocks rendering), so such a frame is skipped; on a busy runner it read .top unstyled and failed the test (1.3.2).
+    const probe = () => {
+      const top = document.documentElement && document.querySelector('.top');
+      if (!top || [...document.querySelectorAll('link[rel="stylesheet"]')].some((l) => !l.sheet)) { requestAnimationFrame(probe); return; }
+      window.__firstFrame = { intro: document.documentElement.classList.contains('kit-intro'), hubShown: getComputedStyle(top).visibility !== 'hidden' };
+    };
+    requestAnimationFrame(probe);
   }, [STORE, setup]);
   if (text !== 100) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * text / 100), fixed: Math.round(13 * text / 100) } });
   try {
@@ -140,7 +147,7 @@ await test('intro: plays with no flash of the hub, a tap skips it, no replay, ?i
   await page.goto(URL_);
   await page.locator('#intro').waitFor();
   assert.ok(await playing(page), 'the intro plays when the app opens');
-  const first = await page.evaluate(() => window.__firstFrame);
+  const first = await page.evaluate(() => window.__firstFrame) ?? await (await page.waitForFunction(() => window.__firstFrame)).jsonValue();
   assert.ok(first.intro && !first.hubShown, `the first frame hides the hub (${JSON.stringify(first)})`);
   assert.equal(await page.locator('.top').evaluate((e) => getComputedStyle(e).visibility), 'hidden', 'the hub is hidden under the intro');
   await page.mouse.click(8, 600); // a tap anywhere
@@ -242,11 +249,15 @@ await test('shell: footer, What\'s new, mute, install help, mascot', {}, async (
   assert.ok(await page.locator('.news li.kit-news-item').count() > 0 && !(await page.locator('.news li.card').count()), 'What\'s new entries carry the kit\'s own class, not the app\'s .card');
   await page.goto(URL_);
   assert.equal(await page.locator('.news-card').count(), 0, 'seen news leave the hub');
-  assert.equal(await page.locator('#muteBtn').getAttribute('aria-pressed'), 'true');
+  // The button is labelled "Sound": pressed while the sound is on, not pressed while muted (1.3.2; it was the other way round).
+  assert.equal(await page.locator('#muteBtn').getAttribute('aria-label'), 'Sonido');
+  assert.equal(await page.locator('#muteBtn').getAttribute('aria-pressed'), 'false', 'muted: "Sound" is not pressed');
   await page.locator('#muteBtn').click();
   assert.equal(await stored(page, 'mute'), false, 'one tap unmutes, saved');
+  assert.equal(await page.locator('#muteBtn').getAttribute('aria-pressed'), 'true', 'sound on: "Sound" is pressed');
   await page.locator('#muteBtn').click();
   assert.equal(await stored(page, 'mute'), true);
+  assert.equal(await page.locator('#muteBtn').getAttribute('aria-pressed'), 'false');
   assert.ok(await page.locator('#installHelp').isHidden());
   await page.locator('#installBtn').click(); // no install prompt in a test browser: the help shows instead
   assert.ok(await page.locator('#installHelp').isVisible(), 'the install help shows when the browser cannot prompt');
@@ -825,6 +836,126 @@ await test('updates: no reload on first install, waits while busy, reloads once,
   assert.equal(await page.locator('.element').count(), 4, 'offline, the app and its data load from the cache');
   await ctx.setOffline(false);
 });
+
+// ---------- kit 1.3.2: the footer's separators and tap areas, the sheet's close button ----------
+// In the page: the footer's separators that are shown sit on one line with both neighbours; the hidden ones sit at a break.
+const SEPS = () => [...document.querySelectorAll('.kit-ver .kit-sep')].map((s) => {
+  const mid = (r) => (r.top + r.bottom) / 2, me = s.getBoundingClientRect();
+  const a = [...s.previousElementSibling.getClientRects()].pop(), b = s.nextElementSibling.getClientRects()[0];
+  const apart = mid(me) < a.top || mid(me) > a.bottom || mid(me) < b.top || mid(me) > b.bottom;
+  return { cut: s.classList.contains('kit-sep-cut'), shown: getComputedStyle(s).visibility !== 'hidden', apart, around: `${s.previousElementSibling.textContent} · ${s.nextElementSibling.textContent}` };
+});
+const twoFrames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844, 160], [640, 360, 100]]) {
+  await test('footer (1.3.2): a separator never starts or ends a line, in every footer the apps have', { width, height, text }, async (page) => {
+    await hub(page);
+    // Footers like the apps': links (a changelog, a room, a button), `before`, the news dot, a long name, versionOnly.
+    await page.evaluate(() => {
+      const add = (o, cls = '') => { const el = document.createElement('footer'); el.className = `foot test-foot ${cls}`; document.body.append(el); return Kit.footer.mount(el, o); };
+      // school-menu keeps each part of the line whole: `.foot .ver > * { white-space: nowrap }` (the line still breaks between them)
+      document.head.insertAdjacentHTML('beforeend', '<style>.test-foot.whole .ver > * { white-space: nowrap; }</style>');
+      window.__feet = [
+        add({ name: 'Economics Game', version: '0.7.2', install: false, more: false, news: { href: '#/news', unseen: () => true },
+          links: [{ label: { es: 'Registro de cambios', ca: 'Registre de canvis', en: 'Changelog' }, href: 'CHANGELOG.md' }, { label: '🎵 Sala de música', href: 'music/' }, { label: '💾 Tus datos', onClick: () => {} }] }),
+        add({ name: 'Gym Coach', version: '0.20.4', before: () => '<p>No es consejo médico. Si algo duele, para.</p>', news: { href: '#/news', unseen: () => false } }),
+        add({ name: '', version: '1.45.2', install: false, more: false }),
+        add({ name: 'Laboratorio Mellis', version: '1.45.2', versionOnly: true }),
+        add({ name: 'School Menu', version: '1.3.3', news: { href: '#/news', unseen: () => true } }, 'whole'),
+      ];
+    });
+    for (let w = 360; w >= 180; w -= 6) { // every wrap a footer can get, narrower and narrower
+      await page.evaluate((px) => document.querySelectorAll('.foot').forEach((f) => { f.style.width = `${px}px`; f.style.maxWidth = 'none'; }), Math.min(w, width - 32));
+      await twoFrames(page); // the footer measures itself again (ResizeObserver)
+      const bad = (await page.evaluate(SEPS)).filter((x) => (x.shown && x.apart) || (!x.shown && !x.apart) || x.cut === x.shown);
+      assert.deepEqual(bad, [], `${w}px: a separator at a line's edge is hidden, every other one shows`);
+      const wide = await page.evaluate(() => [...document.querySelectorAll('.test-foot .kit-ver')].filter((p) => p.scrollWidth > p.clientWidth + 1).length);
+      assert.equal(wide, 0, `${w}px: every line still wraps (school-menu's nowrap parts too)`);
+    }
+    const line = await page.locator('.test-foot .kit-ver').first().evaluate((p) => p.textContent);
+    assert.match(line, /Economics Game v0\.7\.2 · Novedades · Registro de cambios · 🎵 Sala de música · 💾 Tus datos · RV Labs/s, 'the same text as before: " · " between the items');
+    assert.equal(await page.locator('.test-foot .kit-ver').nth(3).evaluate((p) => p.innerHTML), '<span class="kit-ver-name">Laboratorio Mellis v1.45.2</span>', 'versionOnly: the version alone, as before');
+  });
+}
+// From the middle of an element, how far a tap still lands on it, across and down (as a finger finds it).
+const TAP = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width).map((e) => {
+  e.scrollIntoView({ block: 'center' });
+  const b = e.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+  const on = (x, y) => { const h = document.elementFromPoint(x, y); return !!h && (h === e || e.contains(h)); };
+  const reach = (dx, dy) => { let k = 0; while (k < 40 && on(cx + dx * (k + 1), cy + dy * (k + 1))) k++; return k; };
+  // Every point of its own box takes the tap: no neighbour's tap area covers it.
+  let own = true;
+  for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.15, 0.5, 0.85]) own = own && on(b.left + b.width * fx, b.top + b.height * fy);
+  return { what: e.textContent.trim().slice(0, 20) || e.getAttribute('aria-label'), w: reach(-1, 0) + reach(1, 0) + 1, h: reach(0, -1) + reach(0, 1) + 1, bw: Math.round(b.width), bh: Math.round(b.height), own };
+});
+for (const [width, height, dark] of [[360, 640, false], [390, 844, true], [640, 360, false]]) {
+  await test('footer (1.3.2): its links, More and the install button take a tap of about 44 px, without moving anything or covering each other', { width, height, dark }, async (page) => {
+    await hub(page);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const before = await page.evaluate(() => ({ items: [...document.querySelectorAll('.foot .kit-ver > *, .foot .kit-install')].map((e) => JSON.stringify(e.getBoundingClientRect())), page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight] }));
+    const taps = await page.evaluate(TAP, '.foot .kit-ver a, .foot .kit-ver button, .foot .kit-install');
+    assert.equal(taps.length, 4, 'What\'s new, More, RV Labs and the install button');
+    for (const t of taps) {
+      assert.ok(t.own, `«${t.what}»: every point of it takes its own tap`);
+      assert.ok(t.h >= 40 && t.w >= 40, `«${t.what}» (${t.bw}×${t.bh}) takes a tap ${t.w}×${t.h}`);
+    }
+    const name = await page.evaluate(TAP, '.foot .kit-ver-name');
+    assert.ok(name[0].own, 'the version (a long press starts the party) is never under a link\'s tap area');
+    // Without the tap areas, everything is exactly where it was, and the page is not one pixel bigger: they move nothing.
+    const without = await page.evaluate(() => {
+      document.querySelectorAll('.foot .kit-ver a, .foot .kit-ver button, .foot .kit-install').forEach((e) => ['t', 'r', 'b', 'l'].forEach((k) => e.style.setProperty(`--kit-hit-${k}`, '0px')));
+      return { items: [...document.querySelectorAll('.foot .kit-ver > *, .foot .kit-install')].map((e) => JSON.stringify(e.getBoundingClientRect())), page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight] };
+    });
+    assert.deepEqual(without, before, 'the tap areas move nothing and do not make the page bigger');
+    // The app's controls above the footer keep every tap of theirs.
+    const near = await page.evaluate(TAP, '.lab-card .btn, .bubble, #heroMascot');
+    for (const t of near) assert.ok(t.own, `«${t.what}» keeps its taps`);
+  });
+}
+await test('sheet (1.3.2): the close button takes a tap of 44 × 44 (it is drawn at 36), the title and the sheet stay as they were', { width: 360, height: 640 }, async (page) => {
+  await hub(page);
+  await page.locator('.foot .kit-more-btn').click();
+  const x = page.locator('.kit-sheet-x');
+  await x.waitFor();
+  const [t] = await page.evaluate(TAP, '.kit-sheet-x');
+  assert.deepEqual([t.bw, t.bh], [36, 36], 'drawn as before');
+  assert.ok(t.w >= 44 && t.h >= 44 && t.own, `a tap of ${t.w}×${t.h}`);
+  const title = await page.evaluate(TAP, '.kit-sheet-head h2');
+  assert.ok(title[0].own, 'the title is not under it');
+  const first = await page.evaluate(TAP, '.kit-sheet-body .kit-more-sec:first-child .kit-btn');
+  assert.ok(first.length && first.every((f) => f.own), `nor the first buttons of the sheet (${JSON.stringify(first)})`);
+  // An app that draws it at 40 px (economics-game) still gets 44, and an app's own hit area (school-menu's inset: -6px) wins.
+  await page.addStyleTag({ content: '.kit-sheet-x { width: 40px; height: 40px; }' });
+  const [t40] = await page.evaluate(TAP, '.kit-sheet-x');
+  assert.ok(t40.w >= 44 && t40.w <= 46 && t40.h >= 44, `40 px drawn: ${t40.w}×${t40.h}`);
+  await page.addStyleTag({ content: '.kit-sheet-x::after { content: ""; position: absolute; inset: -6px; }' });
+  const [own] = await page.evaluate(TAP, '.kit-sheet-x');
+  assert.ok(own.w >= 47 && own.w > t40.w, `the app's own rule wins: ${own.w}×${own.h}`);
+  await x.click();
+  await page.locator('.kit-sheet').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
+  assert.equal(await page.locator('.kit-sheet[open]').count(), 0, 'a tap closes it');
+});
+// The skeleton's own audit (not in an app made by new-app.mjs): the tap-size check measures in Chrome.
+if (existsSync(join(ROOT, 'scripts/audit.mjs')) && !process.env.ONLY) {
+  // The audit exits 1 when a check fails: its JSON is on stdout all the same.
+  const run = (dir, ...more) => { try { return JSON.parse(execFileSync(process.execPath, [join(ROOT, 'scripts/audit.mjs'), dir, '--json', ...more], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch (e) { return JSON.parse(e.stdout); } };
+  try {
+    const mine = run(ROOT).checks.find((c) => c.id === 'tap-size');
+    assert.equal(mine.status, 'PASS', `the skeleton passes its own tap-size check (${mine.reason})`);
+    assert.equal(mine.tag, 'behaviour');
+    const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-taps-'));
+    try {
+      cpSync(ROOT, tmp, { recursive: true, filter: (src) => !/[/\\](\.git|node_modules|speech)([/\\]|$)/.test(src.slice(ROOT.length)) });
+      writeFileSync(join(tmp, 'style.css'), `${readFileSync(join(tmp, 'style.css'), 'utf8')}\n.icon-btn::after { display: none; }\n`);
+      const small = run(tmp).checks.find((c) => c.id === 'tap-size');
+      assert.equal(small.status, 'FAIL');
+      assert.match(small.reason, /button#muteBtn «Sonido» 38×38/, small.reason);
+      assert.equal(run(tmp, '--no-browser').checks.find((c) => c.id === 'tap-size').status, 'N/A', '--no-browser skips it');
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+    passed++;
+  } catch (e) {
+    failed++; console.error(`✗ audit (1.3.2): tap-size\n  ${e.message.split('\n').slice(0, 6).join('\n  ')}`);
+  }
+}
 
 await browser.close();
 await server.close();

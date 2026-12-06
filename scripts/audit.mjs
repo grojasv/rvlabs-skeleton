@@ -1,9 +1,10 @@
-// Checks any RV Labs app against docs/CONVENTIONS.md: node scripts/audit.mjs <path-to-app> [--json]
+// Checks any RV Labs app against docs/CONVENTIONS.md: node scripts/audit.mjs <path-to-app> [--json] [--no-browser]
 // One line per check: PASS, FAIL, ACPT (accepted: app.json "accept" says why) or N/A, its tag and a short reason. Tags:
 //   safe       mechanical: a tag, a file, a version check, a doc. Fixing it changes nothing a player sees.
 //   behaviour  changes what the player sees or how the app acts. Fix it on purpose, and test it in the browser.
-// It reads files only (no browser) and works on both layouts: single apps (app.js, style.css at the root) and hubs
-// (shared/app.js, shared/styles.css, games/). Exit code 1 when any check fails.
+// It reads files and works on both layouts: single apps (app.js, style.css at the root) and hubs (shared/app.js,
+// shared/styles.css, games/). One check opens the app in Chrome (playwright-core, as the tests do): `tap-size` (1.3.2), the
+// buttons and links of the main screens smaller than about 40 px to tap; --no-browser skips it (N/A). Exit code 1 when any check fails.
 // An app on the RV Labs kit (kit/, docs/KIT.md) passes the intro, update, install and footer checks through the kit modules it
 // uses; the kit-*, app-json, backup, season, secrets and ci-workflow checks say whether it is on the kit, current and wired.
 import { readFileSync, existsSync, readdirSync, statSync, realpathSync } from 'node:fs';
@@ -15,6 +16,7 @@ const KitSound = createRequire(import.meta.url)('../kit/sound.js');
 
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
+const noBrowser = args.includes('--no-browser');
 const dir = args.find((a) => !a.startsWith('--'));
 if (!dir || !existsSync(join(dir, 'index.html'))) { console.error('usage: node scripts/audit.mjs <path-to-app> [--json]  (the folder with index.html)'); process.exit(2); }
 
@@ -77,6 +79,83 @@ const kitUses = (m) => kitLoaded.has(m) && (m === 'intro' ? /data-id="/.test(int
 // A check the kit answers when the app uses that module; the app's own code is checked otherwise.
 const viaKit = (m, fn) => () => (kitUses(m) ? PASS(`kit/${m}.js`) : fn());
 const appJson = loadAppJson(dir);
+
+// ---------- tap targets, measured in Chrome (the tap-size check) ----------
+const TAP_MIN = 40;
+async function measureTaps() {
+  let chromium;
+  try { ({ chromium } = await import('playwright-core')); } catch { return { error: 'playwright-core is missing (npm install in the skeleton)' }; }
+  const { serve } = await import('./serve.mjs');
+  const server = await serve({ root: dir });
+  let browser;
+  try {
+    try { browser = await chromium.launch({ channel: 'chrome' }); } catch (e) { return { error: `Google Chrome did not start (${e.message.split('\n')[0]})` }; }
+    // Reduced motion: no intro and no animation in the way; no service worker, so every screen is read from the files.
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, reducedMotion: 'reduce', locale: 'es-ES', hasTouch: true, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    const id = appJson.json?.id || repo;
+    await page.addInitScript((k) => { try { sessionStorage.setItem(`${k}.intro`, '1'); } catch { /* data: pages */ } }, id);
+    const pages = ['', ...gameDirs.filter((d) => has(`${d}/index.html`)).map((d) => `${d}/`)];
+    const screens = [], small = [];
+    let count = 0;
+    const open = async (path) => {
+      await page.goto(`${server.url}${path}`, { waitUntil: 'load' });
+      await page.waitForTimeout(700); // the app draws its first screen, fonts settle
+    };
+    const measure = (where) => page.evaluate(([where, min]) => {
+      const out = [];
+      const SEL = 'a[href], button, [role="button"], input:not([type="hidden"]), select, textarea, summary, label[for]';
+      const shown = (e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !e.closest('[hidden], [inert], [aria-hidden="true"]') && !e.disabled; };
+      // A link in a sentence: an inline link whose own block also holds words of plain text.
+      const inText = (e) => {
+        if (e.tagName !== 'A' || getComputedStyle(e).display !== 'inline') return false;
+        const block = e.parentElement;
+        return !!block && [...block.childNodes].some((n) => n.nodeType === 3 && /\p{L}{2,}/u.test(n.data));
+      };
+      const els = [...document.querySelectorAll(SEL)].filter((e) => shown(e) && !inText(e));
+      const seen = new Set();
+      for (const e of els) {
+        if ([...seen].some((s) => s.contains(e))) continue; // a control inside another one counts once
+        e.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = e.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const on = (x, y) => { if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false; const h = document.elementFromPoint(x, y); return !!h && (h === e || e.contains(h) || (e.control && h === e.control)); };
+        if (!on(cx, cy)) continue; // covered by something else here (a sticky bar, a dialog): not this check's business
+        seen.add(e);
+        const reach = (dx, dy) => { let k = 0; while (k < 60 && on(cx + dx * (k + 1), cy + dy * (k + 1))) k++; return k; };
+        const w = reach(-1, 0) + reach(1, 0) + 1, h = reach(0, -1) + reach(0, 1) + 1;
+        const text = (e.getAttribute('aria-label') || e.textContent || e.value || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+        out.push({ what: `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : e.classList.length ? `.${[...e.classList].join('.')}` : ''} «${text}»`, w, h, small: w < min || h < min, screen: where });
+      }
+      scrollTo(0, 0);
+      return out;
+    }, [where, TAP_MIN]);
+    for (const p of pages) {
+      await open(p);
+      const name = p || 'start';
+      screens.push(name);
+      const found = await measure(name);
+      // The main screens of a single app: the tabs of its bottom nav (in-app links), one by one.
+      const tabs = p ? [] : await page.evaluate(() => [...new Set([...document.querySelectorAll('nav a[href^="#"]')].filter((a) => a.getBoundingClientRect().width).map((a) => a.getAttribute('href')))].slice(0, 6));
+      const all = [found];
+      for (const h of tabs) {
+        if (h === '#' || h === '#/') continue;
+        await page.evaluate((x) => { location.hash = x; }, h);
+        await page.waitForTimeout(500);
+        screens.push(h);
+        all.push(await measure(h));
+      }
+      for (const list of all) { count += list.length; small.push(...list.filter((x) => x.small)); }
+    }
+    await ctx.close();
+    return { count, small, screens };
+  } catch (e) {
+    return { error: e.message.split('\n')[0] };
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+}
+const taps = noBrowser ? null : await measureTaps();
 
 // ---------- the checks ----------
 const checks = [];
@@ -400,6 +479,18 @@ check('kit-update', 'safe', 'the kit updates itself (.github/workflows/kit-updat
   const mine = read('.github/workflows/kit-update.yml');
   if (!mine) return FAIL('missing: node scripts/sync.mjs --workflow <app> in the skeleton installs it');
   return mine === readFileSync(join(KIT_DIR, '..', '.github/workflows/kit-update.yml'), 'utf8') ? PASS('the skeleton\'s, unchanged') : FAIL('differs from the skeleton\'s: node scripts/sync.mjs --workflow <app>');
+});
+
+// Tap targets (behaviour, 1.3.2): every button and link on the main screens takes a tap about 44 px across (CONVENTIONS § 10).
+// Measured in Chrome at 360 × 640, the way a finger finds it: from the middle of each control outwards, as far as a tap still
+// lands on it (elementFromPoint), so an invisible hit area (padding, a ::after) counts and a neighbour that covers it does not.
+// A link inside a sentence is left out (text links are exempt), and so is anything hidden, disabled or covered.
+check('tap-size', 'behaviour', 'buttons and links on the main screens are at least about 40 px to tap', () => {
+  if (!taps) return NA('skipped (--no-browser)');
+  if (taps.error) return NA(`not measured: ${taps.error}`);
+  const small = taps.small;
+  if (!small.length) return PASS(`${taps.count} controls on ${taps.screens.join(', ')} at 360×640`);
+  return FAIL(`${small.length} of ${taps.count} under ${TAP_MIN} px: ${small.slice(0, 6).map((x) => `${x.screen} ${x.what} ${x.w}×${x.h}`).join('; ')}${small.length > 6 ? '; …' : ''}`);
 });
 
 // ---------- run ----------

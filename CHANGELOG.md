@@ -2,6 +2,20 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.5.2] - 2026-12-06
+### Fixed
+- **Kit 1.3.2** (`docs/KIT.md`, "Upgrading from 1.3.1 to 1.3.2"), what the catalogue's polish pass found in the kit, strictly backwards compatible:
+- Share cards: a line never breaks at a no-break space (U+00A0, U+202F, U+2007, U+FEFF), so "280 ml" keeps its number with its unit.
+- Footer: its links, More and the install button take a tap of about 44 px (an invisible area sized to the free room, never over a neighbour, the version or the app's controls); nothing moves.
+- Sheet: the close button takes a tap of 44 × 44 px whatever size it is drawn at.
+- Footer: a `·` separator never starts or ends a line (hidden at a line break; the line breaks where it did).
+- Costumes: an anchor for one pose in one season (`poses.<pose>.seasons.<season>` and `seasons.<season>.poses.<pose>`, the second wins); `costumes.mjs` shows them.
+- This app: the Sound button's `aria-pressed` is pressed while the sound is on (it was the wrong way round), in `new-app.mjs`'s output too; its top-bar controls take a tap of 40 px or more.
+- The browser test's intro first-frame check ignores frames drawn before the stylesheets load (it could race).
+- The audit: a `tap-size` check (behaviour) measures, in Chrome at 360 × 640, every button and link smaller than 40 px to tap.
+- `docs/CONVENTIONS.md`: the 44 px tap target, a no-break space between a number and its unit, and what the polish pass found (rem, one h1, labels in the current language, no word broken at 130 %).
+- Service worker cache `rvlabs-skeleton-0.5.2`.
+
 ## [0.5.1] - 2026-12-05
 ### Fixed
 - **Kit 1.3.1** (`docs/KIT.md`, "Upgrading from 1.3.0 to 1.3.1"), what the seven apps found with 1.3.0, strictly backwards compatible:

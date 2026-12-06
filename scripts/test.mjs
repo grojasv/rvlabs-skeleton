@@ -20,11 +20,12 @@ const News = require(join(root, 'kit/news.js'));
 const I18n = require(join(root, 'kit/i18n.js'));
 const Sound = require(join(root, 'kit/sound.js'));
 const Share = require(join(root, 'kit/share.js'));
+const Footer = require(join(root, 'kit/footer.js'));
 const { inspect, release, bump } = await import('../kit/tools/release.mjs');
 // The skeleton's own tools (the audit, the kit update, docs/KIT.md) are not in an app made by new-app.mjs: their tests run here only.
 const SKELETON = existsSync(join(root, 'scripts/kit-update.mjs')) && existsSync(join(root, 'scripts/audit.mjs')) && existsSync(join(root, 'docs/KIT.md'));
 const { compare: kitCompare, plan: kitPlan } = SKELETON ? await import('./kit-update.mjs') : {};
-const SKELETON_TESTS = /^(audit|kit update|sound: the jingle table)/;
+const SKELETON_TESTS = /^(audit|kit update|sound: the jingle table|new-app)/;
 const mixes = JSON.parse(readFileSync(join(root, 'data/mixes.json'), 'utf8'));
 
 let failed = 0, count = 0;
@@ -208,14 +209,14 @@ test('news: entries are kit-news-item (not .card unless asked), with an optional
   assert.match(box.Kit.news.create({ items, itemClass: 'card' }).list(), /<li class="kit-news-item card">/);
 });
 // Runs the audit on a copy of the skeleton's own files, changed by edit(tmp), and returns its JSON and exit code.
-function audit(edit) {
+function audit(edit) { // the files only: these copies are not whole apps (the tap-size check, in Chrome, is tested in test-browser.mjs)
   const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-audit-'));
   try {
     for (const f of ['index.html', 'app.js', 'app.json', 'style.css', 'sw.js', 'CHANGELOG.md', 'README.md']) cpSync(join(root, f), join(tmp, f));
     mkdirSync(join(tmp, 'scripts'));
     edit(tmp);
     let out, code = 0;
-    try { out = execFileSync(process.execPath, [join(root, 'scripts/audit.mjs'), tmp, '--json'], { encoding: 'utf8' }); } catch (e) { out = e.stdout; code = e.status; }
+    try { out = execFileSync(process.execPath, [join(root, 'scripts/audit.mjs'), tmp, '--json', '--no-browser'], { encoding: 'utf8' }); } catch (e) { out = e.stdout; code = e.status; }
     const r = JSON.parse(out);
     return { ...r, code, byId: Object.fromEntries(r.checks.map((c) => [c.id, c])) };
   } finally { rmSync(tmp, { recursive: true, force: true }); }
@@ -508,6 +509,116 @@ test('app.json (1.3.1): "share": { "invite" } is checked', async () => {
   const app = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8'));
   for (const invite of ['play', 'made', 'none', false, { es: 'Hecho con {name}: {url}', en: 'Made with {name}: {url}' }]) assert.deepEqual(problems({ ...app, share: { invite } }), [], JSON.stringify(invite));
   for (const share of [{ invite: 'game' }, { invite: { de: 'x' } }, { other: 1 }, 'made']) assert.match(problems({ ...app, share }).join(), /share is not valid/, JSON.stringify(share));
+});
+
+// ---------- kit 1.3.2: what the polish pass found ----------
+test('share (1.3.2): a no-break space keeps a number with its unit, drawn as a plain space', () => {
+  const m = (s) => fakeMeasure(s, 10); // 5.5 px a character
+  const text = 'Bebida 280\u00a0ml · Goma xantana 45\u00a0g'; // a no-break space between each number and its unit
+  for (const max of [60, 90, 140, 200]) {
+    const lines = Share.wrap(m, text, max);
+    assert.equal(lines.join(' '), text.replace(/\u00a0/g, ' '), `${max}: nothing lost (${lines.join(' | ')})`);
+    for (const q of ['280 ml', '45 g']) assert.ok(lines.some((l) => l.includes(q)), `${max}: «${q}» stays on one line (${lines.join(' | ')})`);
+  }
+  assert.deepEqual(Share.wrap(m, text, 140), ['Bebida 280 ml · Goma', 'xantana 45 g'], 'at 140 px: each quantity with its unit, the no-break space drawn as a plain space (as 1.3.1 drew it; apps read the lines)');
+  assert.deepEqual(Share.wrap(m, 'Total 1\u202f638\u202f400\u00a0€', 70), ['Total', '1\u202f638\u202f400 €'], 'a narrow no-break space (U+202F) does not break either');
+  // Text with ordinary spaces only wraps exactly as in 1.3.1 (which split on \s: the same there).
+  const old = (t, max) => { const out = []; let line = ''; for (const w of t.split(/\s+/).filter(Boolean)) { const j = line ? `${line} ${w}` : w; if (m(j) <= max) line = j; else { if (line) out.push(line); line = w; } } if (line) out.push(line); return out; };
+  for (const t of ['the quick brown fox jumps over the lazy dog', 'Una tarde\tde laboratorio con Pip']) for (const max of [70, 100, 150]) assert.deepEqual(Share.wrap(m, t, max), old(t, max), `${max}: «${t}»`);
+  // Tabs and the other breaking spaces (a thin space here) still break, as before.
+  assert.deepEqual(Share.wrap(m, 'abc\u2009def', 20), ['abc', 'def']);
+});
+test('season (1.3.2): an anchor for one pose in one season, written either way; the most specific wins; old costumes unchanged', () => {
+  const base = { into: '.body', head: { x: 100, y: 30, w: 50 }, hand: { x: 170, y: 180, w: 40 },
+    poses: { cheer: { head: { y: 20, tilt: -8 } } }, seasons: { christmas: { head: { w: 60 } } } };
+  const hat = (c, s, p) => Season.place(s, c, p).parts[0].svg.match(/translate\(([-\d.]+) ([-\d.]+)\) rotate\(([-\d.]+)\) scale\(([-\d.]+)\)/).slice(1).map(Number);
+  assert.deepEqual(hat(base, 'christmas', 'cheer'), [100, 20, -8, 0.6], 'pose and season merge as before');
+  const a = { ...base, poses: { cheer: { head: { y: 20, tilt: -8 }, seasons: { christmas: { head: { x: 90, tilt: 4 } } } } } };
+  assert.deepEqual(hat(a, 'christmas', 'cheer'), [90, 20, 4, 0.6], 'poses.cheer.seasons.christmas goes over the pose and the season');
+  assert.deepEqual(hat(a, 'christmas', 'idle'), [100, 30, 0, 0.6], 'other poses keep the season\'s anchor');
+  assert.deepEqual(hat(a, 'birthday', 'cheer'), [100, 20, -8, 0.5], 'other seasons keep the pose\'s anchor');
+  const b = { ...base, seasons: { christmas: { head: { w: 60 }, poses: { cheer: { head: { x: 80 } } } } } };
+  assert.deepEqual(hat(b, 'christmas', 'cheer'), [80, 20, -8, 0.6], 'seasons.christmas.poses.cheer, the other way round');
+  const both = { ...a, seasons: b.seasons };
+  assert.deepEqual(hat(both, 'christmas', 'cheer'), [80, 20, 4, 0.6], 'both: seasons.<season>.poses.<pose> goes last');
+  const mode = { ...base, poses: { cheer: { seasons: { christmas: { mode: 'beside' } } } } };
+  assert.match(Season.place('christmas', mode, 'cheer').parts[0].svg, /translate\(170 180\)/, 'a mode for one pose in one season (a present in the hand)');
+  assert.match(Season.place('christmas', mode, 'idle').parts[0].svg, /translate\(100 30\)/);
+  const room = { ...base, seasons: { christmas: { poses: { cheer: { room: 0.3 } } } } };
+  assert.deepEqual([Season.place('christmas', room, 'cheer').room, Season.place('christmas', room, 'idle').room], [0.3, null], 'room too');
+  // Every costume without the new keys gives exactly what 1.3.1 gave: the 1.3.1 rule, written out, against place().
+  const merge = (x, y) => { const o = { ...x }; for (const [k, v] of Object.entries(y || {})) o[k] = v && typeof v === 'object' && !Array.isArray(v) && typeof o[k] === 'object' ? { ...o[k], ...v } : v; return o; };
+  const costumes = [base, { head: { x: 100, y: 64, w: 62, into: '.hat' }, eyes: { x: 100, y: 118, w: 80 }, hand: { x: 190, y: 138, w: 40 }, mode: 'top',
+    poses: { cheer: { head: { y: 92, tilt: 4 } }, holiday: { head: { tilt: -9 }, eyes: null, hand: { x: 190, y: 138, w: 40, tilt: 10 } } },
+    seasons: { santjordi: { mode: 'on', head: { into: '.mascot-hat', x: 100, y: 64, w: 62, tilt: 0 } }, summer: { mode: 'beside' } }, room: { christmas: 0.2 } },
+    [{ into: '.a', head: { x: 60, y: 40, w: 50 }, seasons: { halloween: { head: { w: 62, tilt: -8 } } } }, { into: '.b', head: { x: 140, y: 40, w: 50 }, poses: { cheer: { off: true } } }]];
+  for (const c of costumes) for (const s of Season.NAMES) for (const p of ['idle', 'cheer', 'holiday', 'think']) {
+    const old = [].concat(c).map((x) => merge(merge(x, x.poses && x.poses[p]), x.seasons && x.seasons[s]));
+    const now = Season.place(s, c, p);
+    const want = Season.place(s, old.map(({ poses, seasons, ...rest }) => rest), p);
+    assert.deepEqual(now, want, `${s} · ${p}`);
+  }
+});
+// The footer's tap areas (kit/footer.js), the pure part: boxes in a few lines, like a footer at 360 px.
+const box = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h });
+const grow = (b, g) => ({ left: b.left - g.l, top: b.top - g.t, right: b.right + g.r, bottom: b.bottom + g.b });
+const meets = (a, b) => a.left < b.right - 0.01 && b.left < a.right - 0.01 && a.top < b.bottom - 0.01 && b.top < a.bottom - 0.01;
+function footerReach(boxes, region) { // the two passes footer.js makes: what each wants, then what each gets
+  const others = (i) => boxes.filter((_, j) => j !== i);
+  const wants = boxes.map((b, i) => (b.target ? Footer.desire(b, region, others(i)) : b.want ?? null));
+  boxes.forEach((b, i) => { b.want = wants[i]; });
+  return boxes.map((b, i) => (b.target ? Footer.reach(b, region, others(i)) : null));
+}
+test('footer (1.3.2): tap areas grow towards 44 px, never into another link, the version or past the free room', () => {
+  const region = { left: 0, right: 328, top: 300, bottom: 430 };
+  const lay = () => [
+    { ...box(90, 310, 150, 38), target: true }, // the install button
+    { ...box(20, 360, 120, 17), want: { t: 0, r: 0, b: 0, l: 0 } }, // the version: wants nothing (a long press on its text)
+    { ...box(152, 360, 70, 17), target: true }, // What's new
+    { ...box(234, 360, 26, 17), target: true }, // More
+    { ...box(140, 380, 50, 17), target: true }, // RV Labs, on a second line
+  ];
+  const boxes = lay(), got = footerReach(boxes, region);
+  boxes.forEach((b, i) => {
+    if (!got[i]) return;
+    const g = grow(b, got[i]);
+    assert.ok(g.left >= region.left && g.right <= region.right && g.top >= region.top && g.bottom <= region.bottom, `${i}: stays in the free room`);
+    boxes.forEach((o, j) => { if (j !== i) assert.ok(!meets(g, o), `${i} covers ${j}: ${JSON.stringify(got[i])}`); });
+  });
+  const h = (i) => boxes[i].height + got[i].t + got[i].b, w = (i) => boxes[i].width + got[i].l + got[i].r;
+  assert.equal(h(0), 44, 'the install button: 44 tall, taking its room above rather than the gap the link below needs');
+  assert.equal(got[0].b, 0);
+  assert.ok(h(2) >= 30, `What's new grows into the gap under the install button (${h(2)})`);
+  assert.ok(w(3) > 26, 'More grows sideways into the gaps beside it');
+  assert.equal(h(4), 44, 'the last line grows down into the free room');
+  // Nothing to grow: a box already 44 px or more, or no room at all.
+  assert.deepEqual(Footer.reach(box(0, 0, 60, 50), { left: 0, right: 60, top: 0, bottom: 50 }), { t: 0, r: 0, b: 0, l: 0 });
+  assert.deepEqual(Footer.reach(box(10, 10, 20, 20), { left: 10, right: 30, top: 10, bottom: 30 }), { t: 0, r: 0, b: 0, l: 0 });
+  assert.deepEqual(Footer.reach(box(100, 100, 30, 20), { left: 0, right: 400, top: 0, bottom: 400 }), { t: 12, r: 7, b: 12, l: 7 }, 'with room: 44 × 44, centred');
+  // Random footers: no tap area ever covers another box.
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 600; k++) { // lines far apart (buttons of all heights), then close together (a footer of text links)
+    const bs = [], dense = k % 2;
+    for (let row = 0; row < (dense ? 5 : 3); row++) {
+      let x = rnd() * 20;
+      while (x < 300) { const w = 20 + rnd() * 90; bs.push({ ...box(x, dense ? 300 + row * 21 + rnd() * 2 : 300 + row * 46 + rnd() * 10, w, dense ? 14 + rnd() * 4 : 14 + rnd() * 18), target: rnd() > 0.2 }); x += w + 4 + rnd() * 12; }
+    }
+    const reg = { left: 0, right: 330, top: 290 - rnd() * 20, bottom: 460 };
+    const gs = footerReach(bs, reg);
+    bs.forEach((b, i) => { if (gs[i]) bs.forEach((o, j) => { if (j !== i) assert.ok(!meets(grow(b, gs[i]), o), `random footer ${k}: ${i} covers ${j}`); }); });
+  }
+});
+test('new-app (1.3.2): a new app starts with the Sound button the right way round and the steadier intro test', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-newapp-'));
+  try {
+    cpSync(root, tmp, { recursive: true, filter: (src) => !/[/\\](\.git|node_modules|speech)([/\\]|$)/.test(src.slice(root.length)) });
+    execFileSync(process.execPath, [join(tmp, 'scripts/new-app.mjs'), '--id', 'star-cards', '--name', 'Star Cards', '--mascot', 'Nova'], { cwd: tmp, stdio: 'ignore' });
+    const app = readFileSync(join(tmp, 'app.js'), 'utf8'), tb = readFileSync(join(tmp, 'scripts/test-browser.mjs'), 'utf8');
+    assert.match(app, /const ID = 'star-cards'/, 'it is the new app');
+    assert.match(app, /setAttribute\('aria-pressed', m \? 'false' : 'true'\)/, 'renderMute: "Sound" is pressed while the sound is on');
+    assert.match(tb, /link\[rel="stylesheet"\]'\)\]\.some\(\(l\) => !l\.sheet\)/, 'the first-frame probe skips frames before the stylesheets loaded');
+    assert.match(tb, /'aria-pressed'\), 'false', 'muted: "Sound" is not pressed'/, 'and the test that says so');
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
 
 // ---------- kit 1.3: releases and kit updates by themselves ----------

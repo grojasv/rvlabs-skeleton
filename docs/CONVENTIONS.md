@@ -103,6 +103,9 @@ What every app has:
 - **ES is the source language.** CA (natural Catalan) and EN are translations. Every user-facing string has all three.
 - Spoken lines are short: 12 words at most, no emoji, no symbols, no digits (spell numbers out). The same number of lines in each language.
 - Content items get a stable number `n` that is never reused or renumbered.
+- **A number and its unit stay together:** write a no-break space between them (`280\u00a0ml`, `45\u00a0g`, `2\u00a0h`, `10\u00a0%` in ES and CA,
+  `3\u00a0km`), in data and in strings, so a line never breaks between them, on the page or on a share card (`Kit.share` keeps them
+  together since kit 1.3.2). The same for a name that must not split (`RV\u00a0Labs` if needed). Never `&nbsp;` in JSON.
 
 ## 8. The mascot
 - `mascot.js`, UMD, global `Mascot` whatever its name: `Mascot.svg(pose)` (the whole mascot), `Mascot.head(pose)` (square, for icons and toasts),
@@ -142,7 +145,27 @@ Very small screens may be compromised; there is one clear floor instead.
   (`SIZES`, and the `text` option, which sets the browser's default font size like a text-size setting does). The audit's
   `smallest-screen` check looks for 360 × 640 and 640 × 360 in the browser tests.
 
+- **Tap targets: about 44 × 44 px.** Every button and link a player taps takes a tap of at least 44 × 44 CSS px (40 is the audit's
+  floor), even when it is drawn smaller: grow the hit area without moving anything (padding with an equal negative margin, or an
+  invisible `::after` with a negative `inset` on a `position: relative` control), and never so far that it covers a neighbour's tap.
+  Links inside a sentence are exempt. The kit's footer, More, install button and sheet close button do this by themselves (kit 1.3.2).
+  The audit's `tap-size` check measures it in Chrome at the floor.
+
 After any UI change, look at it at 360 × 640 and 390 × 844, light and dark.
+
+### Start with what the polish pass found (2026-12-06)
+Every app needed these fixed afterwards; a new app starts with them:
+- **Text sizes in `rem`** (or `em`), never `px`, for anything with text, so the phone's text-size setting reaches it. `px` is fine for
+  borders, shadows and icons drawn beside text.
+- **One `<h1>` per page** (the app's or the game's name); sections are `<h2>`, and a heading level is never skipped for its look.
+- **Labels in the current language:** `aria-label`, `title`, `alt` and the text of a hidden label change with the language switch, like
+  the visible text (the `{ es, ca, en }` strings, set in `applyLang`). No English `aria-label` left in a Spanish page.
+- **No word broken mid-word at 130 % text** at the floor: a long word (a Catalan compound, a game name) makes the layout give way
+  (wrap the row, shrink the gap, let the button grow taller), never `word-break: break-all` or a hyphen in the middle of it.
+  `overflow-wrap: anywhere` only for URLs and codes. Look at every screen at 130 % in all three languages (Catalan words are the longest).
+- **A toggle's `aria-pressed` matches its label:** a button labelled "Sound" is pressed while the sound is on; one labelled "Mute" while
+  muted (the skeleton had it the wrong way round until kit 1.3.2).
+- **Tap targets of 44 px and no-break spaces between numbers and units** (above, and section 7).
 
 ## 11. Tooling
 Node and Google Chrome only. Scripts that need a browser use `playwright-core` with `chromium.launch({ channel: 'chrome' })` (a dev dependency;

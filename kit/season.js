@@ -37,6 +37,9 @@
  *     "ink": "#14124a", "stroke": 3.5,             the outline colour and width, to match the mascot's own
  *     "poses": { "cheer": { "head": { "y": 24, "tilt": -8 } } },   per pose, anything above (merged over the defaults)
  *     "seasons": { "summer": { "mode": "beside" } },              per season, the same
+ *       One pose in one season (1.3.2): "poses": { "cheer": { "seasons": { "christmas": { "head": { … } } } } }, or the same as
+ *       "seasons": { "christmas": { "poses": { "cheer": { … } } } }. The order, each over the one before: the costume, the pose,
+ *       the season, poses.<pose>.seasons.<season>, seasons.<season>.poses.<pose> (the last wins when both say the same thing).
  *     "room": 0.2,                                 the room above the box, as a share of the mascot's height, instead of measuring it.
  *                                                  A number, or per season: { "christmas": 0.25, "summer": 0 } (a season left out is
  *                                                  measured). In poses and seasons too, so it can differ per pose and per season.
@@ -164,10 +167,16 @@
     let room = null;
     const wear = WEAR[season];
     if (!wear) return { parts, hide, room };
+    const at = (o, k) => (o && typeof o === 'object' && o[k] && typeof o[k] === 'object' ? o[k] : null);
     for (const base of [].concat(costume || [])) {
       if (!base) continue;
-      let c = merge(base, base.poses && base.poses[pose]);
-      c = merge(c, base.seasons && base.seasons[season]);
+      // Each layer over the one before (1.3.2 added the last two): the costume, then the pose, then the season, then one pose in
+      // one season, written either way (seasons.<season>.poses.<pose> goes last, so it wins over poses.<pose>.seasons.<season>).
+      const P = at(base.poses, pose), S = at(base.seasons, season);
+      let c = merge(base, P);
+      c = merge(c, S);
+      c = merge(c, at(at(P, 'seasons'), season));
+      c = merge(c, at(at(S, 'poses'), pose));
       if (c.off) continue;
       const r = roomOf(c.room, season);
       if (r != null) room = Math.max(room ?? 0, r);

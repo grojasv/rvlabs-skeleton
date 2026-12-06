@@ -161,6 +161,19 @@ The unseen-news dot is `<i class="kit-dot">`, drawn whole by kit.css (since 1.2.
   `{ es, ca, en }`, `key` a kit string (`Kit.strings`). With `href` it is `<a class="kit-link">` (`http…` opens a new tab), and `onClick`
   runs too if given; with `onClick` alone it is `<button class="kit-link kit-link-btn">`, drawn like the More button.
 - `versionOnly: true`: `before` and `<p class="ver kit-ver"><span class="kit-ver-name">Name v1.2.0</span></p>`, nothing else (a game page in a hub).
+- **Separators** (1.3.2): each ` · ` is ` <span class="kit-sep" aria-hidden="true">·</span> ` (the same text, the dot in a span). The line breaks
+  exactly where it did; a separator left at the end or the start of a line is hidden there (`.kit-sep-cut`, `visibility: hidden`, so it
+  keeps its place and nothing moves). The footer measures itself again when its width, the text size or a web font changes
+  (a `ResizeObserver`, `document.fonts`); `footer.tidy()` does it by hand. `innerText` leaves a hidden one out; `textContent` is as before.
+- **Tap areas** (1.3.2): the footer's links and buttons (What's new, More, `links`, RV Labs) and the install button take a tap of about
+  44 × 44 px without moving or resizing anything: an invisible `::after` around each one, sized by `footer.js` (`--kit-hit-t/r/b/l` on the
+  element; 0 until measured). It grows only into free room: never over another link, the version (its long press), a link of the app's
+  in `before`, or past the footer's own free space (the gap to the box above it and the end of the page, so the page never grows). Two
+  links share the gap between them by what each needs (a link with room on its other side takes little of it). A link that wraps over
+  two lines keeps its own box. The kit's rules have no specificity (`:where()`): an app's own `::after` on the same element wins.
+  The pure part: `Kit.footer.desire(box, region, others)` and `Kit.footer.reach(box, region, others)` → `{ t, r, b, l }`.
+- **The sheet's close button** (`.kit-sheet-x`, 36 × 36 in the kit) takes a tap of 44 × 44 whatever size it is drawn at (a `::after`
+  with `inset: min(0px, calc(50% - 22px))`; the sheet's header has the room). An app's own `.kit-sheet-x::after` wins.
 ```js
 Kit.footer.mount(foot, { news, before: () => `<p class="note">${t('disclaimer')}</p>`,
   links: [{ label: { es: 'Ayuda', ca: 'Ajuda', en: 'Help' }, href: '#/help' }, { key: 'bkTitle', onClick: () => Kit.backup.open() }] });
@@ -256,6 +269,11 @@ in the coordinate system of the group named by `into`:
 ```
 - `head`: the top centre of the head and its width (a hat sits on it and rises above). `eyes`: the middle between the eyes and the width
   across both. `hand`: where a held prop goes. One anchor for all poses, and `poses` overrides per pose; `seasons` per season.
+- **One pose in one season** (1.3.2): `"poses": { "cheer": { "seasons": { "christmas": { "head": { "x": 96 } } } } }`, or the same written
+  `"seasons": { "christmas": { "poses": { "cheer": { … } } } }`. Each layer goes over the one before, anchor by anchor (an anchor's
+  fields merge): the costume, then `poses.<pose>`, then `seasons.<season>`, then `poses.<pose>.seasons.<season>`, then
+  `seasons.<season>.poses.<pose>`, which wins when both say the same thing. Anything goes in it (`head`, `eyes`, `hand`, `mode`, `room`,
+  `off`). A costume without these keys gives exactly what it gave before. `costumes.mjs` labels such a cell "(own anchor)".
 - `mode`: `on` (a hat on the head), `top` (the same, the head anchor sitting on the mascot's own hat or hair), `replace` (hide the `hide`
   parts, then the hat), `beside` (never touch the head: a prop in the hand; sunglasses still go on the eyes when there is an `eyes` anchor).
   With no `head` anchor the kit always uses the hand.
@@ -410,6 +428,11 @@ await Kit.share.save(card);               // download the PNG and copy the text
 - **Never cut:** every piece wraps (a word too long for a line is split), the big value shrinks to one line first (with a margin, and
   checked at the size it is drawn, so `1.638.400 €` never drops its `€` to a line of its own), and when it all does not fit the mascot gets
   smaller, then the type, until it fits.
+- **No-break spaces hold** (1.3.2): a line breaks only at ordinary spaces and tabs (and the other breaking spaces, like a thin space),
+  never at a no-break space (U+00A0), a narrow no-break space (U+202F), a figure space (U+2007) or U+FEFF. Write `280\u00a0ml`, `45\u00a0g`,
+  `2\u00a0h 47\u00a0min` and the number never leaves its unit (1.3.1 split on JavaScript's `\s`, which matches them too). A no-break space
+  is drawn as a plain space (the same width), so the lines' text (`card.layout.blocks[].lines[].text`) reads as before; the other
+  three are drawn as they are. Text with plain spaces wraps exactly as before.
 - **Separators stay between their words** (1.3.1): a line never starts or ends on `·`, `•`, `-`, `–`, `—`, `|`, `/` or `→` standing between
   two words; the separator breaks together with the words around it. Only when those words together are wider than a line does it break
   as before.
@@ -699,3 +722,40 @@ check the card (or the sheet) light and dark, and release as usual.
 | bitacora | `Kit.strings({ shPlay: { es: 'Hecho con {name}: {url}', … } })` in `share.js`, which renamed the game invitation. | The kit has a neutral invitation for apps that are not games. | `app.json`: `"share": { "invite": "made" }`, and delete the `shPlay` override (same words). |
 | gym-coach, heladero-loco | Their own `shPlay` (`Entrena tú también con El Titán…`, `Hazte la tuya…`). | Not a workaround: the app's own words. | Keep them, or move them into `app.json` `"share": { "invite": { "es": "…{name}: {url}", "ca": "…", "en": "…" } }`. |
 | padel-score, laboratorio-mellis, school-menu, economics-game | Their own `text` for the card, written to avoid the default "headline: value" join or with their own link line. | Not a bug in the kit; the default join is unchanged. | Keep them. |
+
+## Upgrading from 1.3.1 to 1.3.2
+
+Strictly backwards compatible, and installed by the kit-update workflow with nobody checking: nothing an app shows moves, no class,
+option or string is renamed, no app test breaks. What 1.3.2 fixes (all found by the catalogue's polish pass, 2026-12-06):
+
+| # | Module | What 1.3.2 fixes | What an app may notice |
+|---|---|---|---|
+| 1 | share.js | A no-break space (`280\u00a0ml`) still broke the line. | Nothing, unless its card text has no-break spaces: they hold now (heladero-loco's do); a line's text still reads with a plain space there. |
+| 2 | footer.js, kit.css | The footer's links, More, the install button and the sheet's close button were smaller than about 44 px to tap. | Nothing on screen; taps near them land on them. |
+| 3 | footer.js, kit.css | On a narrow phone a `·` was left dangling at the end of a footer line. | A separator at a line break is hidden; the line breaks where it did. `innerText` of the line leaves a hidden one out. |
+| 4 | season.js, tools/costumes.mjs | No anchor for one pose in one season. | Nothing: new keys, optional. |
+| — | the skeleton app, new-app.mjs | `aria-pressed` the wrong way round on the "Sound" button; a racy intro test. | Not in the kit (see below). |
+| — | scripts/audit.mjs | New `tap-size` check (behaviour), measured in Chrome. | Most apps fail it today on their own top bars (language buttons, brand, Sound). |
+
+**What an app may delete** (each one keeps working with 1.3.2; remove it when you next touch that part, check at 360 × 640 and 390 × 844,
+light and dark, and release as usual):
+
+| App | The workaround | Why it can go | What to do |
+|---|---|---|---|
+| school-menu | In `style.css`: `.foot .ver a, .foot .kit-more-btn, … .kit-sheet-x { position: relative; }`, `.foot .ver a::after, .foot .kit-more-btn::after { … inset: -14px -6px; }` and `.kit-sheet-x::after { … inset: -6px; }`. | The kit gives every footer link, More and the close button a 44 px tap area that never covers its neighbours (its own `inset: -14px` reaches over the bottom of the install button: a tap on the button's lower edge opens What's new). | Delete the footer and sheet parts of those rules; keep `.source a`, `.langs button` and their `position: relative`. Keep `.foot .ver > * { white-space: nowrap }` if you like it (the kit's separators work with it). |
+| school-menu | `.foot .ver > * { white-space: nowrap }` written only so the line never ended on a lone dot. | A separator at a line break is hidden by the kit. | Optional: it also keeps "RV Labs" whole, which is still nice. |
+| heladero-loco | `renderMute()` in `app.js` sets `aria-pressed` to `'true'` while muted on a button labelled "Sound" (copied from the skeleton, which had it wrong). | Not a kit workaround: a bug of its own. | One line: `b.setAttribute('aria-pressed', m ? 'false' : 'true');` and its tests: `scripts/test-browser.mjs` (the two `aria-pressed` checks of `#muteBtn`) and `scripts/test-speech.mjs` (the two after a reload) expect `'false'` while muted. bitacora and gym-coach already have it right; school-menu's button says "Mute", so its `aria-pressed` (pressed while muted) is right. |
+| gym-coach, bitacora | Their own bigger top-bar buttons and `.back` padding. | Not about the kit: the 44 px rule for their own controls. | Keep them. |
+| any app | A footer separator workaround: commas instead of `·`, `white-space: nowrap` on the whole line, a `<wbr>` or `&nbsp;` in a link label. | The kit hides a separator at a break. | Optional. |
+
+**The browser test's intro check** (the skeleton's `scripts/test-browser.mjs`, copied into every app at its start): the first-frame probe
+read the top bar in a frame drawn before the stylesheets had loaded, which cannot be painted, and failed on a busy runner. It now waits for
+the first frame where `<html>`, `.top` and every `<link rel="stylesheet">`'s `sheet` exist (school-menu fixed its copy this way). An app
+whose copy of the probe is the old one-shot `requestAnimationFrame` may take the skeleton's `probe` (top of `test()`).
+
+**The audit's `tap-size` check** (behaviour, 1.3.2): `node scripts/audit.mjs <app>` opens the app in Chrome at 360 × 640 (reduced motion, no
+intro), on its start page, the tabs of its bottom nav and, in a hub, each game page, and lists every button and link that takes a tap
+smaller than 40 px across or down, measured the way a finger finds it (from the middle outwards with `elementFromPoint`, so an invisible
+hit area counts and a neighbour that covers it does not). Links inside a sentence are left out; so is anything hidden, disabled or covered.
+`--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
+making the control look different unless you mean to.

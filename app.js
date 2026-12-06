@@ -8,7 +8,7 @@
 //   App.need('file', fallback)                a data/file.json to load before the first render
 //   Object.assign(App.T, { key: { es, ca, en } })  strings
 window.App = (() => {
-  const VERSION = '0.5.1'; // keep in sync with CHANGELOG.md and CACHE in sw.js (scripts/validate.mjs checks)
+  const VERSION = '0.5.2'; // keep in sync with CHANGELOG.md and CACHE in sw.js (scripts/validate.mjs checks)
   // The names below come from app.json (node kit/tools/app-json.mjs checks that they agree, and --write sets them).
   const ID = 'rvlabs-skeleton'; // the repo name: intro key, cache name, URL
   const STORE = 'rvlabs-skeleton'; // the storage prefix: the repo name too, unless an older app keeps its own
@@ -137,7 +137,7 @@ window.App = (() => {
     const b = $('muteBtn'), m = window.Sound?.muted;
     b.textContent = m ? '🔇' : '🔊';
     b.setAttribute('aria-label', t('mute'));
-    b.setAttribute('aria-pressed', m ? 'true' : 'false');
+    b.setAttribute('aria-pressed', m ? 'false' : 'true'); // the button says "Sound": pressed while the sound is on
   }
   const langs = document.querySelector('.langs');
   L.switcher(langs);

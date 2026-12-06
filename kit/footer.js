@@ -14,6 +14,13 @@
  * It draws, in this order: `before`, the install button and its help, then one quiet line:
  *   <p class="ver kit-ver"><span class="kit-ver-name">Name v1.2.0</span> · <a>What's new •</a> · <button>More</button> · links · <a class="lab">RV Labs</a></p>
  * The version is plain text (no link), so a long press on it can start the party (kit/secrets.js).
+ * Each "·" is <span class="kit-sep" aria-hidden="true">·</span> between two plain spaces (1.3.2): the line breaks where it always did,
+ * and a separator the line breaks at is hidden (.kit-sep-cut, visibility only: nothing moves), so no line starts or ends on one.
+ * Tap areas (1.3.2): every link and button of the footer, and the install button, takes a tap about 44 px tall and wide where there
+ * is room, without moving or resizing anything: an invisible ::after, sized by the kit (--kit-hit-t/r/b/l) so it never reaches
+ * another link, the version, or anything outside the footer's own free space. F.tidy() measures again (the kit does it on a resize).
+ *   Kit.footer.reach(box, region, others, size = 44)   the pure part: how far a box's tap area may grow → { t, r, b, l }
+ *                       (others: [{ left, top, right, bottom, want? }], want = Kit.footer.desire(…) of that box: what it wants of each side)
  *
  *   Kit.more.add({ id, order, title, render(box, sheet) })   a section in the More sheet (kit/backup.js adds "Your data")
  *   Kit.more.open()                                          opens the sheet with every section
@@ -65,14 +72,15 @@
       const ver = `<span class="kit-ver-name">${esc(nm)} v${esc(v)}</span>`;
       if (versionOnly) { el.innerHTML = `${top}<p class="ver kit-ver">${ver}</p>`; return; }
       const newsLink = news
-        ? `<a class="kit-news-link" href="${esc(news.href || '#/news')}">${esc(Kit.t('news'))}${unseen() ? '<i class="kit-dot" aria-hidden="true"></i>' : ''}</a> · `
+        ? `<a class="kit-news-link" href="${esc(news.href || '#/news')}">${esc(Kit.t('news'))}${unseen() ? '<i class="kit-dot" aria-hidden="true"></i>' : ''}</a>`
         : '';
-      const moreBtn = more && sections.length ? `<button type="button" class="kit-more-btn">${esc(Kit.t('more'))}</button> · ` : '';
+      const moreBtn = more && sections.length ? `<button type="button" class="kit-more-btn">${esc(Kit.t('more'))}</button>` : '';
       const extra = [].concat(links || []).filter(Boolean).map((l, i) => (l.href
-        ? `<a class="kit-link" data-kit-link="${i}" href="${esc(l.href)}"${/^https?:/.test(l.href) ? ' target="_blank" rel="noopener"' : ''}>${esc(labelOf(l))}</a> · `
-        : `<button type="button" class="kit-link kit-link-btn" data-kit-link="${i}">${esc(labelOf(l))}</button> · `)).join('');
+        ? `<a class="kit-link" data-kit-link="${i}" href="${esc(l.href)}"${/^https?:/.test(l.href) ? ' target="_blank" rel="noopener"' : ''}>${esc(labelOf(l))}</a>`
+        : `<button type="button" class="kit-link kit-link-btn" data-kit-link="${i}">${esc(labelOf(l))}</button>`));
+      const line = [ver, newsLink, moreBtn, ...extra, '<a class="lab kit-lab" href="https://rvlabs.app/">RV Labs</a>'].filter(Boolean).join(SEP);
       el.innerHTML = `${top}${install && Kit.install ? '<div class="kit-install-box"></div>' : ''}
-        <p class="ver kit-ver">${ver} · ${newsLink}${moreBtn}${extra}<a class="lab kit-lab" href="https://rvlabs.app/">RV Labs</a></p>`;
+        <p class="ver kit-ver">${line}</p>`;
       const box = el.querySelector('.kit-install-box');
       if (box) Kit.install.button(box, installClass ? { className: installClass } : undefined);
       const link = el.querySelector('.kit-news-link');
@@ -84,16 +92,151 @@
         const l = [].concat(links).filter(Boolean)[+a.dataset.kitLink];
         if (l && l.onClick) a.addEventListener('click', (e) => { if (!l.href) e.preventDefault(); l.onClick(e); });
       });
+      tidy();
     }
+    const tidy = () => layout(el);
     render();
+    // The line wraps differently when the footer's width, the text size or the font changes: measure again then.
+    let sized = null;
+    if (typeof ResizeObserver === 'function') { sized = new ResizeObserver(tidy); sized.observe(el); }
+    // A web font that arrives later can rewrap the line without changing its height: measure again when one has loaded.
+    const fonts = typeof document !== 'undefined' && document.fonts;
+    if (fonts && fonts.ready) fonts.ready.then(tidy, () => {});
+    if (fonts && fonts.addEventListener) fonts.addEventListener('loadingdone', tidy);
+    if (typeof window !== 'undefined' && document.readyState !== 'complete') window.addEventListener('load', tidy, { once: true });
     // A language change redraws it: Kit.i18n and any app that sets <html lang> on a switch. lang: false turns this off.
     let watch = null;
     if (lang !== false && typeof MutationObserver === 'function' && typeof document !== 'undefined') {
       watch = new MutationObserver(() => { if (Kit.lang() !== last) render(); });
       watch.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     }
-    return { render, el, stop: () => watch && watch.disconnect() };
+    return { render, el, tidy, stop: () => { if (watch) watch.disconnect(); if (sized) sized.disconnect(); if (fonts && fonts.removeEventListener) fonts.removeEventListener('loadingdone', tidy); } };
   }
 
-  Kit.footer = { mount };
+  // ---------- 1.3.2: separators that never start or end a line, and finger-sized tap areas ----------
+  // The same " · " as before, the dot in a span: the line breaks exactly where it did, and a dot left at the end or the start of
+  // a line is hidden there (visibility only, so it keeps its place and nothing moves).
+  const SEP = ' <span class="kit-sep" aria-hidden="true">·</span> ';
+  const HIT = 44; // the owner's rule: about 44 px to tap
+  // How far a box's tap area may grow on each side ({ left, top, right, bottom } in page pixels): towards `size` across, never
+  // past `region` (the free space it may use), and never into another box of `others`. A gap between two boxes is shared by what
+  // each wants of it (`want`: { t, r, b, l }, as desire() works it out: a box with room on its other side wants little of a shared
+  // gap), half and half when both want more than half; a box with no `want` takes half. A box that cannot grow on one side grows
+  // more on the other. So no tap area ever covers another one, nor the text of another link, and each gets as near 44 px as fits.
+  const need = (r, size) => ({ x: Math.max(0, size - (r.right - r.left)), y: Math.max(0, size - (r.bottom - r.top)) });
+  const sameRow = (r, o) => Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top) > 0.5 * Math.min(o.bottom - o.top, r.bottom - r.top);
+  // The room on each side: the region, then every other box in the way (`split(gap, o, side)` says how much of that gap is ours).
+  function limits(r, region, others, split, reachX) {
+    let l = r.left - region.left, rt = region.right - r.right, t = r.top - region.top, b = region.bottom - r.bottom;
+    for (const o of others) {
+      if (!sameRow(r, o)) continue;
+      if (o.right <= r.left + 0.5) l = Math.min(l, split(r.left - o.right, o, 'r'));
+      else if (o.left >= r.right - 0.5) rt = Math.min(rt, split(o.left - r.right, o, 'l'));
+      else { l = 0; rt = 0; }
+    }
+    const x = reachX == null ? { l, rt } : reachX;
+    for (const o of others) {
+      if (sameRow(r, o) || o.right <= r.left - Math.min(x.l, 22) || o.left >= r.right + Math.min(x.rt, 22)) continue;
+      if (o.top + o.bottom < r.top + r.bottom) t = Math.min(t, split(r.top - o.bottom, o, 'b'));
+      else b = Math.min(b, split(o.top - r.bottom, o, 't'));
+    }
+    return { t: Math.max(0, t), r: Math.max(0, rt), b: Math.max(0, b), l: Math.max(0, l) };
+  }
+  // What a box wants of each side: what its other side cannot give (that side counted at half of every shared gap).
+  function desire(r, region, others = [], size = HIT) {
+    const n = need(r, size), L = limits(r, region, others, (gap, o) => (o.want && !o.want.t && !o.want.b && !o.want.l && !o.want.r ? gap : gap / 2));
+    return { t: Math.max(0, n.y - L.b), b: Math.max(0, n.y - L.t), l: Math.max(0, n.x - L.r), r: Math.max(0, n.x - L.l) };
+  }
+  function reach(r, region, others = [], size = HIT) {
+    const n = need(r, size), mine = r.want || desire(r, region, others, size);
+    const opp = { t: 'b', b: 't', l: 'r', r: 'l' };
+    // My part of a gap (the other box works out its part the same way, so the two never overlap): when both wants fit, each
+    // gets its want and half of what is left; else the one that wants less than half gets it, the other the rest; else half each.
+    const split = (gap, o, side) => {
+      const m = mine[opp[side]], th = o.want ? o.want[side] : gap / 2;
+      if (m + th <= gap) return m + (gap - m - th) / 2;
+      if (m <= gap / 2) return m;
+      return th <= gap / 2 ? gap - th : gap / 2;
+    };
+    const C = limits(r, region, others, split);
+    const fill = (N, a, b) => { let x = Math.min(a, N / 2), y = Math.min(b, N / 2); const rest = N - x - y; x += Math.min(a - x, rest); y += Math.min(b - y, N - x - y); return [x, y]; };
+    let [t, b] = fill(n.y, C.t, C.b), [l, rt] = fill(n.x, C.l, C.r);
+    // The grown box is a rectangle, corners too: a box beside it on a slant (a link on the next line, half a line along) may
+    // still be in it. Give up the least that clears each such box.
+    for (let pass = 0; pass < 12; pass++) {
+      const g = { left: r.left - l, right: r.right + rt, top: r.top - t, bottom: r.bottom + b };
+      const o = others.find((x) => x.left < g.right - 0.01 && g.left < x.right - 0.01 && x.top < g.bottom - 0.01 && g.top < x.bottom - 0.01);
+      if (!o) break;
+      const cuts = [
+        o.right <= r.left + 0.01 && ['l', l - Math.max(0, r.left - o.right)],
+        o.left >= r.right - 0.01 && ['r', rt - Math.max(0, o.left - r.right)],
+        o.bottom <= r.top + 0.01 && ['t', t - Math.max(0, r.top - o.bottom)],
+        o.top >= r.bottom - 0.01 && ['b', b - Math.max(0, o.top - r.bottom)],
+      ].filter(Boolean).sort((p, q) => p[1] - q[1]);
+      if (!cuts.length) break; // it overlaps the box itself: nothing to give up that would help
+      const [side] = cuts[0];
+      if (side === 'l') l = Math.max(0, r.left - o.right); else if (side === 'r') rt = Math.max(0, o.left - r.right);
+      else if (side === 't') t = Math.max(0, r.top - o.bottom); else b = Math.max(0, o.top - r.bottom);
+    }
+    const f = (v) => Math.max(0, Math.floor(v * 2) / 2);
+    return { t: f(t), r: f(rt), b: f(b), l: f(l) };
+  }
+  // The free room above (dir -1) or below (dir 1) an element: up to the next box in the page, never past the page's end.
+  function room(el, dir) {
+    const r = el.getBoundingClientRect();
+    for (let n = el; n && n.parentElement && n !== document.body; n = n.parentElement) {
+      for (let s = dir < 0 ? n.previousElementSibling : n.nextElementSibling; s; s = dir < 0 ? s.previousElementSibling : s.nextElementSibling) {
+        const cs = getComputedStyle(s);
+        if (cs.display === 'none' || cs.position === 'fixed' || cs.position === 'absolute' || cs.visibility === 'hidden') continue;
+        const b = s.getBoundingClientRect();
+        if (!b.width || !b.height) continue;
+        return Math.max(0, dir < 0 ? r.top - b.bottom : b.top - r.bottom);
+      }
+    }
+    const end = document.documentElement.scrollHeight - (window.scrollY || 0);
+    return Math.max(0, dir < 0 ? r.top + (window.scrollY || 0) : end - r.bottom);
+  }
+  const TAPPABLE = 'a[href], button, input, select, textarea, summary, label, [tabindex], [role="button"], [role="link"]';
+  function layout(el) {
+    if (!el || !el.isConnected || typeof getComputedStyle !== 'function') return;
+    const box = el.getBoundingClientRect();
+    if (!box.width || !box.height) return; // hidden: measured again when it shows (the ResizeObserver)
+    // Separators: hidden where the line breaks next to them (the item before or after it is on another line).
+    const apart = (me, o) => { const m = (me.top + me.bottom) / 2; return !!o && (m < o.top || m > o.bottom); };
+    el.querySelectorAll('.kit-ver .kit-sep').forEach((s) => {
+      const a = s.previousElementSibling ? [...s.previousElementSibling.getClientRects()].pop() : null;
+      const b = s.nextElementSibling ? s.nextElementSibling.getClientRects()[0] : null;
+      const me = s.getBoundingClientRect();
+      s.classList.toggle('kit-sep-cut', apart(me, a) || apart(me, b));
+    });
+    // Tap areas.
+    const targets = [...el.querySelectorAll('.kit-ver a, .kit-ver button, .kit-install')];
+    const others = [...el.querySelectorAll(`${TAPPABLE}, .kit-ver-name`)];
+    // Each box with what it wants of a gap: the kit's own targets want to reach 44 px, the version wants nothing (its long press
+    // is on its text), and anything else in the footer (a link in `before`) gets half of every gap.
+    const zero = { t: 0, r: 0, b: 0, l: 0 };
+    const boxes = new Map(others.concat(targets).map((e) => {
+      const r = e.getBoundingClientRect();
+      return [e, { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, want: e.classList.contains('kit-ver-name') ? zero : null }];
+    }));
+    const region = { left: box.left, right: box.right, top: box.top - room(el, -1), bottom: box.bottom + room(el, 1) };
+    const around = (t) => others.filter((o) => o !== t && !o.contains(t) && !t.contains(o)).map((o) => boxes.get(o)).filter((o) => o.width && o.height);
+    const wish = new Map(targets.map((t) => [t, desire(boxes.get(t), region, around(t))]));
+    for (const t of targets) boxes.get(t).want = wish.get(t); // what each wants of a gap, worked out before any is shared
+    for (const t of targets) {
+      const r = boxes.get(t), cs = t.style;
+      const one = t.getClientRects().length === 1 && r.width && r.height; // a link broken over two lines keeps its own box
+      const g = one ? reach(r, region, around(t)) : zero;
+      // The ::after is placed from the padding box: add the border back.
+      const bt = t.clientTop || 0, bl = t.clientLeft || 0, br = one ? Math.max(0, r.width - t.clientWidth - bl) : 0, bb = one ? Math.max(0, r.height - t.clientHeight - bt) : 0;
+      const inline = getComputedStyle(t).display === 'inline'; // an inline box has no clientTop: its ::after is placed from its content box
+      cs.setProperty('--kit-hit-t', `${g.t + (inline ? 0 : bt)}px`);
+      cs.setProperty('--kit-hit-r', `${g.r + (inline ? 0 : br)}px`);
+      cs.setProperty('--kit-hit-b', `${g.b + (inline ? 0 : bb)}px`);
+      cs.setProperty('--kit-hit-l', `${g.l + (inline ? 0 : bl)}px`);
+    }
+  }
+
+  Kit.footer = { mount, reach, desire, HIT };
+  if (typeof module === 'object' && module.exports) module.exports = Kit.footer;
 })(typeof self !== 'undefined' ? self : this);

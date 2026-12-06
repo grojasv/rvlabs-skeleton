@@ -40,6 +40,16 @@
 .kit-more-sec h3 { margin: 4px 0 6px; font-size: 1.05rem; }
 .kit-dot { display: inline-block; flex: none; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: var(--kit-danger, #ff3b6b);
   margin: 0 0 0 4px; vertical-align: 2px; font-style: normal; }
+/* 1.3.2: a footer separator the line breaks at, left at the end or the start of a line, is hidden (it keeps its width: nothing moves). */
+.kit-sep-cut { visibility: hidden; }
+/* 1.3.2: tap areas of about 44 px for the footer's links and buttons and the install button, without moving or resizing
+ * anything: an invisible box around each one, as big as footer.js measured there is room for (--kit-hit-*, 0 until measured).
+ * :where() keeps these at no specificity, so an app's own rule for the same ::after (a hit area of its own) wins. */
+:where(.kit-ver a, .kit-ver button, .kit-install, .kit-sheet-x) { position: relative; }
+:where(.kit-ver a, .kit-ver button, .kit-install)::after { content: ""; position: absolute; top: calc(-1 * var(--kit-hit-t, 0px)); right: calc(-1 * var(--kit-hit-r, 0px));
+  bottom: calc(-1 * var(--kit-hit-b, 0px)); left: calc(-1 * var(--kit-hit-l, 0px)); }
+/* The sheet's close button: 44 × 44 to tap whatever size it is drawn (36 px in the kit, 40 in some apps); its header has the room. */
+:where(.kit-sheet-x)::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); }
 
 /* ---------- the share card's preview sheet (kit/share.js) ---------- */
 .kit-sh-hint { margin: 0 0 8px; color: var(--kit-muted, var(--muted, color-mix(in srgb, currentColor 70%, transparent))); }

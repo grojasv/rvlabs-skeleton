@@ -4,6 +4,8 @@
 //   "preview": { "scripts": ["mascot.js"], "svg": "Mascot.svg(pose)", "poses": ["idle", "cheer"], "css": ".x { … }" }
 // `svg` is a JavaScript expression of `pose` that returns the SVG string. Needs playwright-core and Google Chrome.
 // Look at the PNG: every hat must sit on the head, follow its tilt, and never cover the eyes.
+// An anchor for one pose in one season (1.3.2: costume.poses.<pose>.seasons.<season> or costume.seasons.<season>.poses.<pose>)
+// is drawn like the rest, and its cell is labelled "(own anchor)"; a pose named only there is added to the sheet.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -45,7 +47,16 @@ await page.goto(`http://127.0.0.1:${server.address().port}/__costumes.html?seaso
 const info = await page.evaluate(({ costume, expr, poses, seasons, size, css }) => {
   // eslint-disable-next-line no-new-func
   const draw = new Function('pose', `return ${expr};`);
-  const P = poses ? poses.split(',') : (costume[0] || costume).preview?.poses || (window.Mascot?.POSES) || ['idle'];
+  const list = [].concat(costume);
+  const obj = (o) => (o && typeof o === 'object' ? o : {});
+  // The pose-and-season anchors (1.3.2), either way round: { pose: Set(seasons) }.
+  const own = {};
+  for (const c of list) {
+    for (const [p, v] of Object.entries(obj(obj(c).poses))) for (const s of Object.keys(obj(obj(v).seasons))) (own[p] ||= new Set()).add(s);
+    for (const [s, v] of Object.entries(obj(obj(c).seasons))) for (const p of Object.keys(obj(obj(v).poses))) (own[p] ||= new Set()).add(s);
+  }
+  const P = poses ? poses.split(',') : [...(list[0] || {}).preview?.poses || (window.Mascot?.POSES) || ['idle']];
+  if (!poses) for (const p of Object.keys(own)) if (!P.includes(p)) P.push(p);
   const S = seasons ? seasons.split(',') : ['none', ...Kit.season.NAMES];
   const cell = (season, pose, dark) => {
     const box = document.createElement('div');
@@ -60,7 +71,7 @@ const info = await page.evaluate(({ costume, expr, poses, seasons, size, css }) 
       for (const p of parts) ((p.into && svg.querySelector(p.into)) || svg).insertAdjacentHTML('beforeend', p.svg);
       for (const sel of hide) svg.querySelectorAll(sel).forEach((e) => e.setAttribute('visibility', 'hidden'));
     }
-    box.insertAdjacentHTML('beforeend', `<div style="margin-top:6px">${season} · ${pose}</div>`);
+    box.insertAdjacentHTML('beforeend', `<div style="margin-top:6px">${season} · ${pose}${own[pose] && own[pose].has(season) ? ' (own anchor)' : ''}</div>`);
     return box;
   };
   const grid = document.createElement('div');

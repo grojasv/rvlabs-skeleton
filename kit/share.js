@@ -49,9 +49,15 @@
   // ---------- pure: wrapping and fitting ----------
   // A separator standing between two words ("Ana · Bea", "6-4 • 6-3", "Palma → Fez", "A - B"): a line never starts or ends on one.
   const SEP = /^(?:[·•∙‧|/→←↔⇄–—-]|--)$/;
+  // Where a line may break (1.3.2): ordinary spaces and tabs (and the other breaking spaces), never a no-break space. JavaScript's
+  // \s also matches U+00A0 (no-break space), U+2007 (figure space), U+202F (narrow no-break space) and U+FEFF, so "280 ml" written
+  // with a no-break space broke in 1.3.1. Those stay inside their word now. A no-break space is then drawn as a plain space (the
+  // same width, and the lines' text reads as 1.3.1 gave it); U+2007, U+202F and U+FEFF are drawn as they are (their own width).
+  const BREAK = /[\t\n\v\f\r \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]+/;
+  const NBSP = /\u00a0/g;
   // The words of a paragraph, each separator glued to the words around it ("Echeverría • Fernanda" breaks as one piece).
   function chunks(para) {
-    const words = para.split(/\s+/).filter(Boolean), out = [];
+    const words = para.split(BREAK).filter(Boolean).map((w) => w.replace(NBSP, ' ')), out = [];
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
       if (SEP.test(w) && out.length) { out[out.length - 1].push(w); if (i + 1 < words.length) out[out.length - 1].push(words[++i]); continue; }
