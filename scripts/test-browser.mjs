@@ -67,6 +67,19 @@ async function hub(page, url = URL_) { // open the app and wait until the intro 
   await page.locator('.hero').waitFor({ state: 'attached' });
   await page.waitForFunction(() => !document.documentElement.classList.contains('kit-intro') && !document.getElementById('intro'), null, { timeout: 4000 });
 }
+// Every animation that ends has ended (docs/CONVENTIONS.md § 9, kit 1.6.1): a bubble measured during its entrance sits a few px off,
+// a hat mid-jump is higher than at rest, confetti widens a card. Endless ones (Pip's idle sway) and paused ones are left alone.
+async function settle(page) {
+  await page.evaluate(async () => {
+    const running = () => document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity);
+    for (let i = 0; i < 20; i++) {
+      const r = running();
+      if (!r.length) return;
+      await Promise.all(r.map((a) => a.finished.catch(() => {})));
+      await new Promise((ok) => requestAnimationFrame(ok));
+    }
+  });
+}
 // Nothing wider than the screen, nothing that leaves it sideways, and no text cut by its own box.
 async function fits(page, selectors, where) {
   const bad = await page.evaluate((sels) => {
@@ -974,6 +987,27 @@ await test('language switch (kit 1.5): a joined pill by default: the outline is 
   const look = await page.evaluate(() => ({ joined: document.querySelector('.langs').classList.contains('kit-langs-joined'), border: getComputedStyle(document.querySelector('.langs [data-lang=es]')).borderTopWidth, group: getComputedStyle(document.querySelector('.langs')).borderTopWidth, h: document.querySelector('.langs').getBoundingClientRect().height }));
   assert.deepEqual(look, { joined: true, border: '0px', group: '2px', h: 44 });
 });
+// Kit 1.6.1: one button's own look (a flag per language): --kit-lang-bg and --kit-lang-on-bg on that button. --kl-bg, which Mellis
+// set on its buttons before there was a token, keeps working.
+for (const gap of ['0px', '6px']) await test(`language switch (kit 1.6.1): each button can have its own background (${gap === '0px' ? 'joined' : 'apart'})`, { width: 360, height: 640 }, async (page) => {
+  await page.route(/style\.css$/, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, body: `${await res.text()}
+.langs { --kit-langs-gap: ${gap}; }
+.langs > [data-lang="ca"] { --kit-lang-bg: linear-gradient(rgb(255, 0, 0), rgb(255, 0, 0)); --kit-lang-on-bg: rgb(0, 128, 0); }
+.langs > [data-lang="en"] { --kl-bg: rgb(0, 0, 255); }` }); });
+  await hub(page);
+  const look = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.langs [data-lang]')].map((b) => { const c = getComputedStyle(b); return [b.dataset.lang, `${c.backgroundColor} ${c.backgroundImage}`]; })));
+  const rest = await look();
+  assert.match(rest.ca, /linear-gradient\(rgb\(255, 0, 0\)/, `CA at rest wears its own background (${rest.ca})`);
+  if (gap === '6px') assert.match(rest.en, /^rgb\(0, 0, 255\)/, `--kl-bg on a button still works (${rest.en})`);
+  await page.locator('.langs [data-lang=ca]').click();
+  const on = await look();
+  assert.match(on.ca, /^rgb\(0, 128, 0\)/, `CA, the current one, has its own pressed background (${on.ca})`);
+  assert.notEqual(on.es, on.ca, 'the others keep the switch\'s');
+  await langSwitch(page, 'with a background per button');
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  const { langProblems } = await import('../kit/tools/langs.mjs');
+  assert.deepEqual(langProblems({ css: `${css}\n.langs > [data-lang="ca"] { --kit-lang-bg: red; --kit-lang-on-bg: green; }\n.langs > [data-lang] { --kl-bg: blue; }` }), [], 'the lang-switch check accepts both');
+});
 // The first open (kit 1.5): the phone's languages in order; the first that is CA, ES or EN wins; none: English, never the app's default.
 for (const [phone, want, home] of [[['fr-FR'], 'en', 'Home'], [['fr', 'es-MX'], 'es', 'Inicio'], [['de-DE', 'ca-ES', 'es-ES'], 'ca', 'Inici'], [['en-GB', 'ca'], 'en', 'Home']]) {
   await test(`languages (kit 1.5): a first open on a phone set to ${phone.join(', ')} shows ${want.toUpperCase()}`, { width: 360, height: 640 }, async (page) => {
@@ -1057,13 +1091,13 @@ await test('sheet (1.3.2): the close button takes a tap of 44 × 44 (it is drawn
 // ---------- the speech bubble (kit 1.5): the kit's .kit-bubble, tail joined and anchored, the app sets only its look ----------
 const ONE = '¡Vamos!', THREE = '¡Bienvenido al laboratorio! Hoy toca mezclar elementos y descubrir qué sale de verdad.';
 // Where the tail is, from the bubble's own box: its middle along its side, how far it sits from that side, and what it draws.
-const tailOf = (page) => page.evaluate(() => {
+const tailOf = async (page) => (await settle(page), page.evaluate(() => {
   const b = document.getElementById('bubble'), cs = getComputedStyle(b), side = b.dataset.tail;
   const r = b.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(b);
   const lines = new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size; // the lines the text takes
   const pe = (p) => { const s = getComputedStyle(b, p); return { content: s.content, x: parseFloat(s.left) + parseFloat(cs.borderLeftWidth), y: parseFloat(s.top) + parseFloat(cs.borderTopWidth), w: parseFloat(s.width), clip: s.clipPath, events: s.pointerEvents }; };
   return { side, width: r.width, height: r.height, lines, before: pe('::before'), after: pe('::after'), text: b.innerText, scroll: document.documentElement.scrollWidth, screen: innerWidth };
-});
+}));
 for (const [width, height] of [[360, 640], [390, 844]]) await test('bubble (kit 1.5): the tail is on every side asked for, attached, at the same place for one line and three, nothing sideways', { width, height }, async (page) => {
   await hub(page);
   assert.deepEqual(await page.evaluate(() => { const b = document.getElementById('bubble'); return [b.tagName, b.classList.contains('kit-bubble'), b.dataset.tail, b.closest('[aria-live]')?.id]; }), ['P', true, 'left', 'view'], 'the hub\'s bubble is the kit\'s, a <p> with its tail on the left, inside the live region');
@@ -1100,6 +1134,7 @@ for (const [width, height, season] of [[360, 640, 'none'], [390, 844, 'none'], [
     await hub(page, `${URL_}?season=${season}`);
     for (const text of [ONE, THREE]) {
       await page.evaluate((t) => { document.getElementById('bubble').textContent = t; }, text);
+      await settle(page); // a hat's jump, a pop: measured at rest
       const { tail, mouth, gap } = await page.evaluate(() => {
         const b = document.getElementById('bubble'), r = b.getBoundingClientRect(), s = getComputedStyle(b, '::before');
         const m = document.querySelector('#heroMascot .mascot-mouth').getBoundingClientRect(), pip = document.querySelector('#heroMascot svg').getBoundingClientRect();
@@ -1115,6 +1150,7 @@ for (const [width, height, text, dark] of [[360, 640, 130, false], [390, 844, 16
   await page.evaluate((t) => { document.getElementById('bubble').textContent = t; }, THREE);
   const t = await tailOf(page);
   assert.ok(Math.abs(t.before.x) < 0.75 && t.before.y > 0 && t.before.y < t.height, 'the tail is on the left edge, inside its height');
+  await settle(page);
   await fits(page, ['.hero', '.bubble'], 'the hub with a long line');
 });
 await test('bubble (kit 1.5): .pop plays the kit\'s pop, and nothing moves with reduced motion', {}, async (page) => {
@@ -1136,6 +1172,83 @@ for (const dark of [false, true]) await test('bubble (kit 1.5): the tail is real
   await page.evaluate(() => { document.getElementById('bubble').dataset.tail = 'none'; });
   assert.ok(!withTail.equals(await shot()), 'the pixels just outside the left edge change when the tail goes');
 });
+// Kit 1.6.1: whole words. A bubble's smallest width is its longest word, never one letter; a word breaks only where it is longer
+// than the room the layout gives; and the bubble never carries a word off the screen. Small pages with the kit's own CSS.
+const kitPage = (page, body, css = '') => page.setContent(`<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="${URL_}kit/kit.css"><style>body { margin: 16px; font: 18px/1.3 sans-serif; } ${css}</style></head><body>${body}</body></html>`, { waitUntil: 'load' });
+const WORDS = () => [...document.querySelectorAll('.kit-bubble')].map((b) => {
+  const r = b.getBoundingClientRect(), split = [];
+  const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) for (const m of n.data.matchAll(/\p{L}+/gu)) {
+    const rg = document.createRange(); rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+    if (new Set([...rg.getClientRects()].map((q) => Math.round(q.top))).size > 1) split.push(m[0]);
+  }
+  return { id: b.id, w: Math.round(r.width), left: Math.round(r.left), right: Math.round(r.right), split, page: document.documentElement.scrollWidth, screen: innerWidth };
+});
+await test('bubble (kit 1.6.1): whole words: the bubble\'s smallest width is its longest word, and only a word longer than the room breaks', { width: 360, height: 640 }, async (page) => {
+  await kitPage(page, `
+    <div style="display:grid;grid-template-columns:minmax(110px,190px) minmax(min-content,1fr);column-gap:12px"><i style="height:90px;background:#ccc"></i><p class="kit-bubble" data-tail="left" id="track">¡Menuda remontada, campeona!</p></div>
+    <div style="position:relative;height:120px"><p class="kit-bubble" data-tail="bottom" id="abs" style="position:absolute;left:150px;top:0">¡Qué remontada!</p></div>
+    <div style="width:210px"><p class="kit-bubble" data-tail="left" id="long" style="width:fit-content">Supercalifragilisticoexpialidosamente dicho</p></div>
+    <div style="display:flex;gap:14px"><i style="flex:none;width:150px;height:90px;background:#ccc"></i><p class="kit-bubble" data-tail="left" id="row" style="flex:1">Supercalifragilisticoexpialidosamente</p></div>`);
+  const [track, abs, long, row] = await page.evaluate(WORDS);
+  // A min-content track (the way to let the words win over the mascot): the mascot's column gives way, no word is cut.
+  assert.deepEqual(track.split, [], `a min-content track keeps «remontada» whole (bubble ${track.w}px)`);
+  // Sized by its text (position: absolute, beside the edge): the bubble keeps its words (before 1.6.1: «remon-tada»).
+  assert.deepEqual(abs.split, [], `an absolutely placed bubble keeps its words (${abs.w}px)`);
+  // A word longer than the room breaks, inside the box it was given; and in a row whose mascot does not give way, it breaks too:
+  // the bubble never takes the row off the screen.
+  assert.deepEqual(long.split, ['Supercalifragilisticoexpialidosamente'], 'a word longer than the line breaks');
+  assert.ok(long.w <= 210, `and the bubble stays in its 210px (${long.w}px)`);
+  assert.deepEqual(row.split, ['Supercalifragilisticoexpialidosamente'], 'beside a mascot that does not give way, a too-long word breaks');
+  assert.ok(row.right <= 344 && row.page <= 360, `nothing leaves the screen (${row.right}px, page ${row.page}px)`);
+});
+// The rule (docs/CONVENTIONS.md § 10): no word broken at the floor up to 130 % text. (At 160 % on 390 × 844 «descubrimiento» is longer than the room.)
+for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844, 100]]) await test('bubble (kit 1.6.1): no line of Pip\'s breaks a word on the hub, in any language', { width, height, text, motion: 'reduce' }, async (page) => {
+  await hub(page);
+  const lines = JSON.parse(readFileSync(join(ROOT, 'data/lines.json'), 'utf8'));
+  const all = Object.values(lines).flatMap((pool) => ['es', 'ca', 'en'].flatMap((l) => pool[l] || []));
+  const bad = [];
+  for (const line of all) {
+    await page.evaluate((t) => { document.getElementById('bubble').textContent = t; }, line);
+    const [b] = await page.evaluate(WORDS);
+    if (b.split.length || b.page > b.screen) bad.push(`«${line}»: ${b.split.join(', ') || `page ${b.page}px`}`);
+  }
+  assert.ok(all.length > 20, 'the lines are there');
+  assert.deepEqual(bad, [], 'every hub line keeps its words');
+});
+// Kit 1.6.1: a percentage --kit-tail-at (a top or bottom tail on a bubble the layout sizes) only places the tail. Before, the kit put
+// it in the bubble's min-width too, where a percentage is of the parent: Mellis' clock bubble ran 40 px off the screen.
+await test('bubble (kit 1.6.1): a percentage --kit-tail-at places the tail and does not stretch the bubble', { width: 360, height: 640 }, async (page) => {
+  await kitPage(page, `
+    <div style="display:flex;gap:4px;align-items:flex-end"><i style="flex:none;width:64px;height:60px;background:#ccc"></i><div class="kit-bubble" data-tail="top" id="clock" style="flex:1;--kit-tail-at:calc(100% - 34px)">¿Qué hora es?</div></div>
+    <div style="display:flex;flex-direction:column;align-items:center;margin-top:30px"><p class="kit-bubble" data-tail="top" id="half" style="--kit-tail-at:50%">¡Sí!</p></div>
+    <div style="width:240px;margin-top:30px"><p class="kit-bubble" data-tail="bottom" id="px" style="width:fit-content;--kit-tail-at:150px">Hola</p></div>`);
+  const at = await page.evaluate(() => [...document.querySelectorAll('.kit-bubble')].map((b) => {
+    const r = b.getBoundingClientRect(), s = getComputedStyle(b, '::before');
+    return { w: r.width, right: r.right, tail: parseFloat(s.left) + parseFloat(getComputedStyle(b).borderLeftWidth), page: document.documentElement.scrollWidth };
+  }));
+  const [clock, half, px] = at;
+  assert.ok(clock.right <= 344.5 && clock.page <= 360, `the clock's bubble stays on the screen (right edge ${clock.right}, page ${clock.page})`);
+  assert.ok(Math.abs(clock.tail - (clock.w - 34)) < 5, `its tail is about 34 px from its right end (a percentage is of the inside width) (${clock.tail} of ${clock.w})`);
+  assert.ok(half.w < 100, `a short line with a 50 % tail is as wide as its text needs (${half.w}px), not half the page`);
+  assert.ok(Math.abs(half.tail - half.w / 2) < 1, 'and its tail is in the middle');
+  assert.ok(px.w >= 150 + 30 - 0.5, `a length still makes the side long enough for the tail (${px.w}px for 150px)`);
+});
+// Kit 1.6.1: the top bar's name, like any small link, takes a 44 px tap with class="kit-tap", drawn and placed as it was.
+for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844, 160]]) await test('top bar (kit 1.6.1): the app\'s name takes a tap of 44 px (kit-tap), nothing moves', { width, height, text }, async (page) => {
+  await hub(page);
+  await settle(page);
+  const [brand] = await page.evaluate(TAP, '.brand');
+  assert.ok(brand.h >= 44 && brand.own, `«${brand.what}» (${brand.bw}×${brand.bh}) takes a tap ${brand.w}×${brand.h}`);
+  const others = await page.evaluate(TAP, '.langs [data-lang], #muteBtn');
+  for (const t of others) assert.ok(t.own, `«${t.what}» keeps its taps`);
+  const box = async () => { await settle(page); return page.evaluate(() => ['.brand', '.langs', '#muteBtn', '.hero'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height].map(Math.round).join(); })); };
+  const before = await box();
+  await page.evaluate(() => document.querySelector('.brand').classList.remove('kit-tap'));
+  assert.deepEqual(await box(), before, 'kit-tap moves and resizes nothing');
+  const [bare] = await page.evaluate(TAP, '.brand');
+  if (text === 100) assert.ok(bare.h < 40, `without it the name is ${bare.h}px to tap (the audit's tap-size failure in four apps)`);
+});
 // The skeleton's own audit (not in an app made by new-app.mjs): the tap-size check measures in Chrome.
 if (existsSync(join(ROOT, 'scripts/audit.mjs')) && !process.env.ONLY) {
   // The audit exits 1 when a check fails: its JSON is on stdout all the same.
@@ -1151,6 +1264,9 @@ if (existsSync(join(ROOT, 'scripts/audit.mjs')) && !process.env.ONLY) {
       const small = run(tmp).checks.find((c) => c.id === 'tap-size');
       assert.equal(small.status, 'FAIL');
       assert.match(small.reason, /button#muteBtn «Sonido» 38×38/, small.reason);
+      assert.match(small.reason, /add class="kit-tap" to each/, 'it names the one-line fix (kit 1.6.1)');
+      writeFileSync(join(tmp, 'index.html'), readFileSync(join(tmp, 'index.html'), 'utf8').replace('class="brand kit-tap"', 'class="brand"'));
+      assert.match(run(tmp).checks.find((c) => c.id === 'tap-size').reason, /a\.brand «RV Labs Skeleton» \d+×(1|2|3)\d\b/, 'the name in the top bar without kit-tap is too small');
       assert.equal(run(tmp, '--no-browser').checks.find((c) => c.id === 'tap-size').status, 'N/A', '--no-browser skips it');
     } finally { rmSync(tmp, { recursive: true, force: true }); }
     passed++;

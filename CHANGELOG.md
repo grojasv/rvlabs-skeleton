@@ -2,6 +2,18 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.8.1] - 2026-12-07
+### Changed
+- **Kit 1.6.1** (`docs/KIT.md`, "Upgrading from 1.6.0 to 1.6.1"): what the rollout of 1.5 to the eight apps found. Nothing an app must change; checked against the eight apps' layouts at 360 × 640, 100 % and 130 % text.
+- The speech bubble keeps whole words (`overflow-wrap: break-word`, not `anywhere`): its smallest width is its longest word, and a word breaks only where it is longer than the room the layout gives; `max-width: 100%` keeps it on its line. The room beside the mascot stays the layout's (`min-width: 0`), so no row runs off the screen.
+- A percentage `--kit-tail-at` (or a `calc()` with one) only places the tail; it no longer stretches the bubble to a share of its parent's width (laboratorio-mellis' clock bubble ran 40 px off the screen).
+- The language switch: `--kit-lang-bg` and `--kit-lang-on-bg` on one button give it its own background (a flag per language); `--kl-bg` on a button keeps working.
+- `.kit-tap`: a 44 × 44 tap on any link or button, nothing drawn or moved. This app's name in the top bar uses it (it had padding with an equal negative margin).
+- `scripts/subdomain.mjs`: `--help` prints the help and writes nothing, an unknown option stops with the usage line; the `og:url` check of an app's `validate.mjs` is made to read `app.json` `url`; the release note it suggests says only the new address.
+- `scripts/audit.mjs`: `tap-size` names the fix (`class="kit-tap"`).
+- Tests: `settle(page)` waits for every animation that ends before the bubble, its tail or a hat is measured; whole words, the percentage tail, a background per language button and the brand's tap are tested; every line of Pip's keeps its words on the hub at 360 × 640 up to 130 % text. `docs/CONVENTIONS.md`: measure things at rest (§ 9), the `kit-tap` recipe (§ 10), no notice about data in a move's release note or news (§ 2).
+- Service worker cache `rvlabs-skeleton-0.8.1`.
+
 ## [0.8.0] - 2026-12-07
 ### Added
 - **Kit 1.6.0** (`docs/KIT.md`, "Upgrading from 1.5.1 to 1.6.0"): a richer recorded voice, in `kit/tools/speech.mjs` only, strictly backwards compatible (every app's clips keep their names).

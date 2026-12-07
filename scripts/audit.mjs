@@ -564,7 +564,9 @@ check('tap-size', 'behaviour', 'buttons and links on the main screens are at lea
   const small = taps.small;
   const note = taps.boxed ? ` (${taps.boxed} kit footer link${taps.boxed > 1 ? 's' : ''} under ${TAP_MIN} px with no more room around ${taps.boxed > 1 ? 'them' : 'it'})` : '';
   if (!small.length) return PASS(`${taps.count} controls on ${taps.screens.join(', ')} at 360×640${note}`);
-  return FAIL(`${small.length} of ${taps.count} under ${TAP_MIN} px: ${small.slice(0, 6).map((x) => `${x.screen} ${x.what} ${x.w}×${x.h}`).join('; ')}${small.length > 6 ? '; …' : ''}`);
+  // kit 1.6.1: the one-line fix for most of them (the app's name in the top bar first of all), named where the kit has it.
+  const hint = /\.kit-tap\b/.test(read('kit/kit.css')) ? '; add class="kit-tap" to each (kit 1.6.1: a 44 × 44 tap, nothing drawn or moved; docs/CONVENTIONS.md § 10)' : '; grow each one\'s tap area (docs/CONVENTIONS.md § 10; kit 1.6.1 has class="kit-tap" for it)';
+  return FAIL(`${small.length} of ${taps.count} under ${TAP_MIN} px: ${small.slice(0, 6).map((x) => `${x.screen} ${x.what} ${x.w}×${x.h}`).join('; ')}${small.length > 6 ? '; …' : ''}${hint}`);
 });
 
 // ---------- run ----------

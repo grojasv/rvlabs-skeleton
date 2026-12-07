@@ -29,7 +29,7 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 | `backup.js` | Export the player's data to a file (share sheet or download) and import it back, with checks and a confirmation. |
 | `season.js` | Seasonal costumes on the mascot: Santa hat, party hat, rose, witch hat, sunglasses. |
 | `secrets.js` | Five quick taps on the mascot; the Konami code or a long press on the version starts the party. |
-| `kit.css` | The styles of all of the above, `--kit-rim` (1.4): the mascot's thin warm rim for a dark background, and the language switch (`.kit-langs`, 1.5), the speech bubble (`.kit-bubble`, 1.5). |
+| `kit.css` | The styles of all of the above, `--kit-rim` (1.4): the mascot's thin warm rim for a dark background, and the language switch (`.kit-langs`, 1.5), the speech bubble (`.kit-bubble`, 1.5), `.kit-tap` (1.6.1): a 44 × 44 tap on any link or button, nothing drawn or moved. |
 | `VERSION`, `MANIFEST.json` | The kit's version and a SHA-256 for every file. |
 | `tools/check.mjs` | Checks that `kit/` is an untouched copy (the app's CI runs it). |
 | `tools/app-json.mjs` | Checks `app.json` and every place that repeats it; `--write` rewrites those places (`CNAME` too, since 1.5.1). |
@@ -173,6 +173,19 @@ same in every app. The app sets only its look, with these custom properties (on 
 | `--kit-langs-tracking` | `normal` | Letter spacing. |
 | `--kit-langs-ring` | `currentColor` | The keyboard focus ring. |
 
+**One button's own look** (1.6.1), set on that button, not on the group: a flag per language, a colour per language.
+
+| Token | Default | What it is |
+|---|---|---|
+| `--kit-lang-bg` | `--kit-langs-bg` (in a joined pill: the pill's) | That button at rest. Any `background`: a colour, gradients, an image (`url(…) center / cover`), several layers. |
+| `--kit-lang-on-bg` | `--kit-langs-on-bg` | That button when its language is the current one. |
+```css
+.langs > [data-lang="ca"] { --kit-lang-bg: var(--flag-ca); }
+.langs > [data-lang="es"] { --kit-lang-bg: var(--flag-es); --kit-lang-on-bg: linear-gradient(#0004, #0004), var(--flag-es); }
+```
+Custom properties on `[data-lang]` buttons are the one thing the `lang-switch` check lets an app write there. `--kl-bg` on a button
+(the kit's internal resting background, which laboratorio-mellis set before there was a token) keeps working as it did; new code uses `--kit-lang-bg`.
+
 The skeleton's whole switch style: `.langs { --kit-langs-shadow: 2px 2px 0 var(--edge); --kit-langs-on-bg: var(--cyan); --kit-langs-on-ink: #14124a; }`.
 The app may place the group (`margin`, `order`, `flex`, `align-self`), and nothing more: no rule of its own on the buttons, their
 `::after`, or the group's display, border, background, padding or overflow. The kit's selectors are a little heavier than `.langs button`
@@ -188,7 +201,9 @@ One bubble for every mascot: the kit draws it, the app gives it its look. No scr
 is where the tail's middle is along that side, **a fixed length** from the top (a `left` or `right` tail) or from the left (`top`, `bottom`),
 measured from the outside of the outline: set it to where the mascot's mouth is, and the tail stays there whether the line takes one line
 or three. Never 50 %: a side tail centred on a side that grows with the text slides away from the mouth. (A `top` or `bottom` tail on a
-bubble whose width is set by the layout, not by its text, may take a percentage or a value set from a script: that side does not grow.)
+bubble whose width is set by the layout, not by its text, may take a percentage, a `calc()` with one (`calc(100% - 34px)`: 34 px from
+the right end) or a value set from a script: that side does not grow. A percentage is of the bubble's inside width, and since 1.6.1 it
+only places the tail: the room the kit keeps for the tail is then the default's, never a share of the bubble's parent.)
 The kit keeps the tail clear of the corners (at least the radius + 12 px from each end, so with `--kit-bubble-radius: 18px`, 30 px), and
 makes a side with a tail long enough for it, so a one-line bubble is never too short to hold the tail where a three-line one has it.
 
@@ -224,9 +239,24 @@ The app places the bubble and sets its letters with plain CSS on its own class: 
 or through any class that sits beside it in the markup. The kit's selectors are a little heavier (`.kit-bubble[class]`) so an old rule
 does not reshape it by accident.
 
+**Whole words** (1.6.1). The bubble's smallest width is its longest word, never one letter (`overflow-wrap: break-word`): a bubble
+sized by its text (`width: fit-content`, `position: absolute`, a `min-content` or `auto` grid track, a column with `align-items: center`)
+keeps its words, and a word breaks only where it is longer than the room the layout gives. The kit caps the bubble at its container's
+width (`max-width: 100%`, an app's own `max-width` wins), so a word longer than the whole line breaks rather than carry the bubble off it.
+**The room beside the mascot is the layout's choice, not the kit's**: `min-width` stays 0, so in a row whose mascot keeps its size
+(`var(--pip) minmax(0, 1fr)`, the mascot `flex: none`) the bubble takes what is left, and a word longer than that breaks; it never pushes
+the row off the screen (a kit that let words push measured laboratorio-mellis' cheetah and puppets running 15 to 28 px off at 130 % text, with
+its own «L'extraterrestre»). Size the mascot so the longest word of its lines fits beside it at 360 px and 130 % text (the skeleton's
+browser test puts every line of `data/lines.json` in the hub's bubble and fails on a broken word). Where the words should win over
+the mascot, say so in the layout: `grid-template-columns: minmax(<smallest>, <mascot>) minmax(min-content, 1fr)` (the mascot gives way
+to the longest word, down to its smallest; keep the smallest low enough that mascot and word fit at 360 px), or `min-width: auto` on the
+bubble's own class in a flex row whose mascot can shrink. Mind the tail: a mouth measured from the mascot's set width moves when it shrinks.
+
 **The pop**: add the class `pop` when the bubble says something new, the way the apps already do
 (`b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');`). The bubble grows out of its tail in 0.35 s; with
-`prefers-reduced-motion` nothing moves. The app's own `.bubble.pop { animation }` rule can go (the kit's wins over it anyway).
+`prefers-reduced-motion` nothing moves: no animation at all, so no delay either. The app's own `.bubble.pop { animation }` rule can go (the kit's wins over it anyway).
+An entrance of the app's own (the hub sliding in) is the app's to switch off with reduced motion:
+`animation: none`, not a shorter one, or the bubble sits a few pixels off for the length of the delay (CONVENTIONS § 9).
 
 **Aiming the tail at the mouth.** The tail stays put inside the bubble; the bubble must stay put beside the mouth too. A bubble centred on
 the mascot (`align-items: center`) grows up and down from its middle, so a tail at a fixed distance from its top still drifts half the
@@ -285,6 +315,12 @@ The unseen-news dot is `<i class="kit-dot">`, drawn whole by kit.css (since 1.2.
   links share the gap between them by what each needs (a link with room on its other side takes little of it). A link that wraps over
   two lines keeps its own box, and counts as one box per line for its neighbours. The kit's rules have no specificity (`:where()`): an app's own `::after` on the same element wins.
   The pure part: `Kit.footer.desire(box, region, others)` and `Kit.footer.reach(box, region, others)` → `{ t, r, b, l }`.
+- **Any link or button of the app's** (1.6.1): `class="kit-tap"` gives it a tap of at least 44 × 44 without changing how it looks or
+  where anything sits: an invisible `::after` centred on it, `inset: min(0px, calc(50% - 22px))`, so it grows only where the control is
+  smaller than 44 px (a 20 px tall name in the top bar: 12 px above and below; a 120 px wide one: not sideways). It works on an inline
+  link too (`<h1><a class="brand kit-tap">`). It makes the control `position: relative` (`:where()`, no specificity: an app's own
+  `position` or `::after` on it wins, and then it is the app's). Leave 44 px of room around the control's middle: the area never covers a
+  neighbour's tap only if there is room. The usual one: the app's name in the top bar, `<a class="brand kit-tap" href="#/">`.
 - **The sheet's close button** (`.kit-sheet-x`, 36 × 36 in the kit) takes a tap of 44 × 44 whatever size it is drawn at (a `::after`
   with `inset: min(0px, calc(50% - 22px))`; the sheet's header has the room). An app's own `.kit-sheet-x::after` wins.
 ```js
@@ -895,6 +931,26 @@ whose tap area already reaches the links and buttons around it (two lines of lin
 more room, and the footer is the kit's; the result says how many.
 `--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
 making the control look different unless you mean to.
+
+## Upgrading from 1.6.0 to 1.6.1
+
+What the rollout of 1.5 to the eight apps found. **Installed by itself, and nothing an app must change to keep working:** the eight
+apps' layouts were checked at 360 × 640 with 1.6.1's `kit.css`, at 100 % and 130 % text, with every bubble on their pages (games
+included) filled with their longest words: no bubble moved, none left the screen, laboratorio-mellis' flag buttons are drawn exactly
+as before, and its clock bubble no longer needs its wrapper.
+
+| # | Where | What 1.6.1 changes | What an app does |
+|---|---|---|---|
+| 1 | kit.css `.kit-bubble` | **Whole words**: `overflow-wrap: break-word` instead of `anywhere`, so the bubble's smallest width is its longest word; `max-width: 100%` (no specificity: the app's own wins). `min-width` stays 0: the room beside the mascot is the layout's (above, "Whole words"). | Nothing. To make room for a long word, size the mascot (or the grid track) as above. |
+| 2 | kit.css `.kit-bubble` | A percentage `--kit-tail-at` (or a `calc()` with one) only places the tail. Before, it went into the bubble's `min-width` too, where a percentage is of the parent: a top tail at `calc(100% - 34px)` made a bubble as wide as its whole row (40 px off the screen in Mellis' clock). | Nothing. A wrapper added to get round it (Mellis' `.bubble-slot`) can stay or go. |
+| 3 | kit.css `.kit-langs` | `--kit-lang-bg` and `--kit-lang-on-bg`, set on one button: its own background at rest and when current. `--kl-bg` on a button still works. | Nothing; Mellis may move from `--kl-bg` to `--kit-lang-bg` when it likes. |
+| 4 | kit.css `.kit-tap` | A 44 × 44 tap on any link or button, nothing drawn or moved. | The apps whose top-bar name fails `tap-size`: `class="brand kit-tap"` (CONVENTIONS § 10). |
+| 5 | scripts/subdomain.mjs (skeleton) | `--help` / `-h` print the help and write nothing (before, `--help` was not an option and the run was real); any other unknown option, a missing value or a second folder stops with the usage line before anything is written. The `og:url` check of the app's `validate.mjs` is made to read `app.json` `url` (as the skeleton's does), not given the new address written out. The release note it suggests says only "New address: … (the old one redirects)". | Nothing. Run on an app whose check has the address written out, it rewrites that line (padel, bitacora, heladero today). |
+| 6 | scripts/audit.mjs (skeleton) | `tap-size` names the fix: "add class=\"kit-tap\" to each" when the app's kit has it. | Below. |
+| 7 | scripts/test-browser.mjs (skeleton) | `settle(page)`: waits for every animation that ends before the bubble, the tail or a hat is measured. | Copy it into the app's own browser test where it measures something that animates in (CONVENTIONS § 9). |
+
+Nothing is renamed and no option goes away. The skeleton's own brand link moves to `kit-tap` (it had padding with an equal negative
+margin: the same tap, one class instead of two lines).
 
 ## Upgrading from 1.5.1 to 1.6.0
 

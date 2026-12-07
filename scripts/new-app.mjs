@@ -85,7 +85,7 @@ if (NEW.prefix !== NEW.id) {
 }
 // The brand in the top bar: all words but the last, then the last one in bold.
 const words = NEW.name.split(' '), last = words.pop();
-edit(join(root, 'index.html'), (s) => s.replace(/<a class="brand" href="#\/">.*?<\/a>/, `<a class="brand" href="#/">${words.length ? `<span>${words.join(' ')}</span> ` : ''}<b>${last}</b></a>`));
+edit(join(root, 'index.html'), (s) => s.replace(/<a class="brand kit-tap" href="#\/">.*?<\/a>/, `<a class="brand kit-tap" href="#/">${words.length ? `<span>${words.join(' ')}</span> ` : ''}<b>${last}</b></a>`));
 edit(join(root, 'manifest.webmanifest'), (s) => s.replace(`"short_name": "${OLD.short}"`, `"short_name": "${NEW.short}"`));
 for (const f of all) {
   edit(f, (s) => s

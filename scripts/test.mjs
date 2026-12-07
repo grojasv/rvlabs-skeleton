@@ -28,7 +28,7 @@ const AppJson = await import('../kit/tools/app-json.mjs');
 // The skeleton's own tools (the audit, the kit update, docs/KIT.md) are not in an app made by new-app.mjs: their tests run here only.
 const SKELETON = existsSync(join(root, 'scripts/kit-update.mjs')) && existsSync(join(root, 'scripts/audit.mjs')) && existsSync(join(root, 'docs/KIT.md'));
 const { compare: kitCompare, plan: kitPlan } = SKELETON ? await import('./kit-update.mjs') : {};
-const SKELETON_TESTS = /^(audit|kit update|sound: the jingle table|new-app)/;
+const SKELETON_TESTS = /^(audit|kit update|sound: the jingle table|new-app|subdomain)/;
 const mixes = JSON.parse(readFileSync(join(root, 'data/mixes.json'), 'utf8'));
 
 let failed = 0, count = 0;
@@ -295,7 +295,9 @@ test('audit (kit 1.5): the language switch is the kit\'s and the first open foll
     assert.equal(styled.byId['lang-switch'].status, 'FAIL', css);
     assert.match(styled.byId['lang-switch'].reason, /styles the language switch itself/, css);
   }
-  for (const css of ['.langs { --kit-langs-gap: 6px; margin-left: auto; }', '.top .langs { order: 3; flex: none; }']) {
+  for (const css of ['.langs { --kit-langs-gap: 6px; margin-left: auto; }', '.top .langs { order: 3; flex: none; }',
+    '.langs > [data-lang="ca"] { --kit-lang-bg: url(flag-ca.svg) center / cover; --kit-lang-on-bg: #ffd23f; }', // 1.6.1: one button's own look
+    '.langs > [data-lang] { --kl-bg: var(--flag); }']) { // before 1.6.1 (Mellis): still accepted
     const tokens = audit((tmp) => edit(tmp, 'style.css', (c) => `${c}\n${css}\n`));
     assert.equal(tokens.byId['lang-switch'].status, 'PASS', `${css}: tokens and placement are the app's`);
   }
@@ -730,6 +732,72 @@ test('new-app (kit 1.5.1): a new app starts with its own address, https://<short
       assert.ok(!/skeleton\\?\.rvlabs/.test(tb + readFileSync(join(tmp, 'README.md'), 'utf8')), 'nothing keeps the skeleton\'s address');
       assert.ok(tb.includes(`${sub}\\.rvlabs\\.app`), 'the share tests expect the new address');
       assert.ok(!existsSync(join(tmp, 'scripts/subdomain.mjs')), 'the tool stays in the skeleton');
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+  }
+});
+
+// ---------- kit 1.6.1: scripts/subdomain.mjs reads its options strictly; the og:url check reads app.json ----------
+const subdomainTmp = (edit, at = 'grojasv.github.io/demo-app') => {
+  const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-sub-'));
+  cpSync(root, tmp, { recursive: true, filter: (src) => !/[/\\](\.git|node_modules|speech)([/\\]|$)/.test(src.slice(root.length)) });
+  const app = JSON.parse(readFileSync(join(tmp, 'app.json'), 'utf8'));
+  delete app.subdomain;
+  Object.assign(app, { id: 'demo-app', url: 'https://grojasv.github.io/demo-app/', repo: 'https://github.com/grojasv/demo-app' });
+  writeFileSync(join(tmp, 'app.json'), `${JSON.stringify(app, null, 2)}\n`);
+  writeFileSync(join(tmp, 'index.html'), readFileSync(join(tmp, 'index.html'), 'utf8').replaceAll('skeleton.rvlabs.app', at)); // where the app is now
+  edit?.(tmp);
+  execFileSync('git', ['init', '-q'], { cwd: tmp }); execFileSync('git', ['add', '-A'], { cwd: tmp });
+  return tmp;
+};
+const sub = (...a) => { try { return { code: 0, out: execFileSync(process.execPath, [join(root, 'scripts/subdomain.mjs'), ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; } catch (e) { return { code: e.status, out: `${e.stdout}${e.stderr}` }; } };
+test('subdomain (1.6.1): --help prints the help and writes nothing; an unknown option stops with the usage line before anything is written', () => {
+  const tmp = subdomainTmp();
+  const status = () => execFileSync('git', ['status', '--porcelain'], { cwd: tmp, encoding: 'utf8' }), before = status();
+  try {
+    for (const h of ['--help', '-h']) {
+      const r = sub(tmp, h);
+      assert.equal(r.code, 0, h);
+      assert.match(r.out, /Moves an RV Labs app to its own address/, h);
+      assert.match(r.out, /--dry-run/, h);
+    }
+    assert.equal(sub('--help').code, 0, 'no folder needed for the help');
+    for (const bad of [['--hepl'], ['--dryrun'], ['-n'], ['--name'], ['--wait', 'soon'], []]) {
+      const r = sub(...(bad.length ? [tmp, ...bad] : bad));
+      assert.equal(r.code, 1, `${bad.join(' ') || 'no folder'} stops`);
+      assert.match(r.out, /usage: node scripts\/subdomain\.mjs <app folder>/, `${bad.join(' ')}: the usage line`);
+    }
+    assert.equal(status(), before, 'not one file written');
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+});
+test('subdomain (1.6.1): the og:url check of the app\'s validate.mjs is made to read app.json url; the release note says nothing about data', () => {
+  const OG = /^\s*if \(ogUrl && ogUrl !== appJson\.url\) err\(.*\);$/m;
+  assert.match(readFileSync(join(root, 'scripts/validate.mjs'), 'utf8'), OG, 'the skeleton\'s own check reads app.json (so does every new app\'s: it is this file)');
+  // The three shapes the apps had: the old template, the old address written out, the new one written by hand (bitacora, heladero, padel).
+  for (const [was, args] of [
+    ['`https://grojasv.github.io/${ID}/`', ['--name', 'demo']],
+    ['`https://grojasv.github.io/demo-app/`', ['--name', 'demo']],
+    ["'https://demo.rvlabs.app/'", []],
+  ]) {
+    const tmp = subdomainTmp((t) => {
+      const v = readFileSync(join(t, 'scripts/validate.mjs'), 'utf8').replace(OG, `if (ogUrl && ogUrl !== ${was}) err(\`index.html: og:url \${ogUrl} != ${was.slice(1, -1)}\`);`);
+      writeFileSync(join(t, 'scripts/validate.mjs'), v);
+      if (!args.length) { const a = JSON.parse(readFileSync(join(t, 'app.json'), 'utf8')); a.subdomain = 'demo'; a.url = 'https://demo.rvlabs.app/'; writeFileSync(join(t, 'app.json'), `${JSON.stringify(a, null, 2)}\n`); }
+    }, args.length ? undefined : 'demo.rvlabs.app');
+    try {
+      const r = sub(tmp, '--local', ...args);
+      assert.ok([0, 3].includes(r.code), `${was}: ${r.out}`);
+      const v = readFileSync(join(tmp, 'scripts/validate.mjs'), 'utf8');
+      assert.match(v, /const appJsonUrl = JSON\.parse\(readFileSync\(new URL\('\.\.\/app\.json', import\.meta\.url\), 'utf8'\)\)\.url;/, was);
+      assert.match(v, /if \(ogUrl && ogUrl !== appJsonUrl\) err\(`index\.html: og:url \$\{ogUrl\} != app\.json url \$\{appJsonUrl\}`\);/, was);
+      assert.ok(!v.includes(was.slice(1, -1)), `${was}: no address written out is left`);
+      assert.match(r.out, /the og:url check reads app\.json url/, was);
+      execFileSync(process.execPath, ['--check', join(tmp, 'scripts/validate.mjs')]);
+      const out = (() => { try { return execFileSync(process.execPath, [join(tmp, 'scripts/validate.mjs')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return `${e.stdout}${e.stderr}`; } })();
+      assert.ok(!/og:url/.test(out), `${was}: the rewritten check runs and passes (${out.split('\n').filter((l) => /og:url/.test(l)).join(' ')})`);
+      if (args.length) {
+        assert.match(r.out, /release\.mjs --patch --note "New address: https:\/\/demo\.rvlabs\.app\/ \(the old one redirects\)"/, 'the release note it suggests');
+        assert.ok(!/stays there|saved at the old/.test(r.out), 'and nothing about data (the rule stays in CONVENTIONS § 2)');
+      }
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   }
 });

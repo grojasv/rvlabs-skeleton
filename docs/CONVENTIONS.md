@@ -56,6 +56,9 @@ All in `index.html`, the manifest and `icons/`. `scripts/validate.mjs` checks ea
     `localStorage`, caches and service worker start empty, and an icon installed from the old address keeps pointing there (GitHub
     redirects it to the new address, where the app starts fresh). There is no migration, by decision; a player who cares exports a
     backup at the old address before the move and imports it at the new one. Pick the subdomain once.
+  - **The release note and What's new say only the new address** ("New address: https://<sub>.rvlabs.app/ (the old one redirects)"),
+    never what happens to the data saved at the old one (the owner's decision, 2026-12-07): the rule above is for us, not a notice
+    for players. `scripts/subdomain.mjs` suggests that note.
 - Footer: a small, quiet `RV Labs` link to https://rvlabs.app/ next to the version line. It never competes with the app.
 
 ## 3. Mascot intro
@@ -226,6 +229,18 @@ A launcher gives the name one line, about 68 px wide on a Pixel and 76 px on an 
 `.github/workflows/test.yml` runs the kit check and `npm test` (headless Chrome, Ubuntu) on every push: the same file in every app.
 `.github/workflows/kit-update.yml` updates the kit by itself every day when the app's tests pass with it (section 14): the same file in every app.
 
+**Measure things at rest** (2026-12-07, what the rollout of kit 1.5 found in three apps). A browser test that measures where something
+is (the bubble, its tail, the mascot's mouth, a card's width) waits until every animation that ends has ended: the skeleton's
+`settle(page)` waits for `document.getAnimations()` that are running and not endless (Pip's idle sway is endless and is left alone).
+A fixed `waitForTimeout` is not enough on a slow runner, and reduced motion alone is not either:
+- economics-game: with reduced motion the hub's entrance was made short but kept its **delay**, so the bubble sat 14 px low for 170 ms
+  (a `backwards` fill holds the first frame for the whole delay). With reduced motion an entrance is `animation: none`, delay and all.
+- padel-score: a hat was measured **mid-jump** (the costume's entrance).
+- school-menu: **confetti** still in a card counted in its width.
+So: `await settle(page)` after anything that starts an animation (a load, a tap, a new line, a season) and before the measurement; and
+in the app's CSS, `@media (prefers-reduced-motion: reduce)` turns entrances off with `animation: none` (the kit's `pop` has no
+animation and no delay there).
+
 `scripts/audit.mjs <path>` checks any app against this page. Each check is `safe` (a tag, a file, a version, a doc: fixing it changes nothing a player sees)
 or `behaviour` (it changes what the player sees or how the app acts: fix it on purpose and test it in the browser).
 
@@ -249,6 +264,12 @@ Very small screens may be compromised; there is one clear floor instead.
   invisible `::after` with a negative `inset` on a `position: relative` control), and never so far that it covers a neighbour's tap.
   Links inside a sentence are exempt. The kit's footer, More, install button and sheet close button do this by themselves (kit 1.3.2),
   and so does the language switch (kit 1.5).
+  - **The recipe: `class="kit-tap"`** (kit 1.6.1) on the link or button. An invisible `::after` centred on it grows it to 44 × 44 where
+    it is smaller, and nowhere else: nothing is drawn, nothing moves, the page is not one pixel bigger. Use it for the app's name in the
+    top bar first of all (`<a class="brand kit-tap" href="#/">`): drawn 20 to 33 px tall in four apps, it was the audit's most common
+    `tap-size` failure. It needs 44 px of room around the control's middle (a top bar has it: its padding and the safe area are above,
+    the page below), and it gives way to an app's own `position` or `::after` on the same element. Padding with an equal negative margin
+    (the skeleton's brand before 1.6.1) works too, but has to be redone at every text size; `kit-tap` does not.
   The audit's `tap-size` check measures it in Chrome at the floor.
 
 After any UI change, look at it at 360 × 640 and 390 × 844, light and dark.
@@ -262,7 +283,9 @@ Every app needed these fixed afterwards; a new app starts with them:
   the visible text (the `{ es, ca, en }` strings, set in `applyLang`). No English `aria-label` left in a Spanish page.
 - **No word broken mid-word at 130 % text** at the floor: a long word (a Catalan compound, a game name) makes the layout give way
   (wrap the row, shrink the gap, let the button grow taller), never `word-break: break-all` or a hyphen in the middle of it.
-  `overflow-wrap: anywhere` only for URLs and codes. Look at every screen at 130 % in all three languages (Catalan words are the longest).
+  `overflow-wrap: anywhere` only for URLs and codes (the kit's speech bubble uses `break-word` since 1.6.1: a word breaks there only when
+  it is longer than the room, so give the bubble that room; docs/KIT.md, "Whole words"). Look at every screen at 130 % in all three
+  languages (Catalan words are the longest).
 - **A toggle's `aria-pressed` matches its label:** a button labelled "Sound" is pressed while the sound is on; one labelled "Mute" while
   muted (the skeleton had it the wrong way round until kit 1.3.2).
 - **Tap targets of 44 px and no-break spaces between numbers and units** (above, and section 7).

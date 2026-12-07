@@ -50,6 +50,12 @@
   bottom: calc(-1 * var(--kit-hit-b, 0px)); left: calc(-1 * var(--kit-hit-l, 0px)); }
 /* The sheet's close button: 44 × 44 to tap whatever size it is drawn (36 px in the kit, 40 in some apps); its header has the room. */
 :where(.kit-sheet-x)::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); }
+/* 1.6.1: .kit-tap on any link or button of the app's: a tap of at least 44 × 44 without changing how it looks or where anything sits
+ * (an invisible ::after, centred on it, that grows only where it is smaller than 44 px). For the app's name in the top bar
+ * (<a class="brand kit-tap">), an icon drawn at 32 px, a short text link. Leave 44 px of room around its middle (docs/CONVENTIONS.md § 10).
+ * :where(): no specificity, so the app's own position or ::after on the same element wins (and a tap area of its own stays its). */
+:where(.kit-tap) { position: relative; }
+:where(.kit-tap)::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); }
 
 /* ---------- the language switch (kit/i18n.js L.switcher, 1.5) ----------
  * The kit owns its shape: CA · ES · EN, every button the same width, 40 px tall and at least 44 px wide, each taking a tap of
@@ -60,6 +66,10 @@
  *   --kit-langs-shadow       the pill's (or each button's) shadow (none)
  *   --kit-langs-font, --kit-langs-weight, --kit-langs-size, --kit-langs-tracking   the letters (inherit, 800, 0.78rem, normal)
  *   --kit-langs-ring         the keyboard focus ring (currentColor)
+ * One button's own look (1.6.1), set on that button (.langs > [data-lang="ca"]), any background (a colour, gradients, a flag):
+ *   --kit-lang-bg            that button at rest (else --kit-langs-bg; in a joined pill, else the pill's)
+ *   --kit-lang-on-bg         that button when it is the current language (else --kit-langs-on-bg)
+ * (--kl-bg on a button, which apps used before 1.6.1, still works: it is what --kit-lang-bg replaces.)
  * The selectors are a little heavier on purpose ([role="group"], [data-lang]): an app's old `.langs button` rules cannot reshape it. */
 .kit-langs {
   --kl-w: var(--kit-langs-edge-width, 2px);
@@ -80,18 +90,18 @@
   margin: 0; padding: 0 6px; appearance: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; white-space: nowrap;
   font-family: var(--kit-langs-font, inherit); font-weight: var(--kit-langs-weight, 800); font-size: var(--kit-langs-size, 0.78rem); font-style: normal;
   letter-spacing: var(--kit-langs-tracking, normal); line-height: 1; text-transform: none;
-  border: var(--kl-w) solid var(--kl-edge); border-radius: var(--kl-r); background: var(--kl-bg); color: var(--kl-ink); box-shadow: var(--kl-shadow);
+  border: var(--kl-w) solid var(--kl-edge); border-radius: var(--kl-r); background: var(--kit-lang-bg, var(--kl-bg)); color: var(--kl-ink); box-shadow: var(--kl-shadow);
   transform: none; opacity: 1;
 }
 /* 44 × 44 to tap whatever is drawn: grows only where the button is smaller than 44 (in height: 2 px above and below), never sideways
  * into a neighbour (every button is at least 44 wide). */
 .kit-langs[role="group"] > button[data-lang]::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); border-radius: 0; background: none; }
-.kit-langs[role="group"] > button[data-lang][aria-pressed="true"] { background: var(--kit-langs-on-bg, var(--kit-accent, var(--brand, #0000a8))); color: var(--kit-langs-on-ink, var(--kit-on-accent, var(--on-brand, #fff))); }
+.kit-langs[role="group"] > button[data-lang][aria-pressed="true"] { background: var(--kit-lang-on-bg, var(--kit-langs-on-bg, var(--kit-accent, var(--brand, #0000a8)))); color: var(--kit-langs-on-ink, var(--kit-on-accent, var(--on-brand, #fff))); }
 .kit-langs[role="group"] > button[data-lang]:focus-visible { z-index: 1; outline: 2px solid var(--kit-langs-ring, currentColor); outline-offset: 2px; }
 /* One joined pill: the outline, background and shadow are the group's; the buttons inside are flat, the end ones follow its corners. */
 .kit-langs-joined[role="group"] { border: var(--kl-w) solid var(--kl-edge); border-radius: var(--kl-r); background: var(--kl-bg); box-shadow: var(--kl-shadow); }
 .kit-langs-joined[role="group"] > button[data-lang] { border: 0; border-radius: 0; box-shadow: none; }
-.kit-langs-joined[role="group"] > button[data-lang]:not([aria-pressed="true"]) { background: transparent; }
+.kit-langs-joined[role="group"] > button[data-lang]:not([aria-pressed="true"]) { background: var(--kit-lang-bg, transparent); }
 .kit-langs-joined[role="group"] > button[data-lang]:first-child { border-start-start-radius: max(0px, calc(var(--kl-r) - var(--kl-w))); border-end-start-radius: max(0px, calc(var(--kl-r) - var(--kl-w))); }
 .kit-langs-joined[role="group"] > button[data-lang]:last-child { border-start-end-radius: max(0px, calc(var(--kl-r) - var(--kl-w))); border-end-end-radius: max(0px, calc(var(--kl-r) - var(--kl-w))); }
 .kit-langs-joined[role="group"] > button[data-lang]:focus-visible { outline-offset: -4px; }
@@ -102,7 +112,8 @@
  * and its place and its letters with plain CSS (margin, flex, width, font-size, font-weight, line-height, text-align):
  *   data-tail                left | right | top | bottom | none (or no attribute): the side the tail is on
  *   --kit-tail-at            where the tail's middle is on that side: a length from the top (left, right) or the left (top, bottom),
- *                            never a percentage: it stays by the mascot's mouth however many lines the text takes (28px)
+ *                            so it stays by the mascot's mouth however many lines the text takes (28px). A percentage (or a
+ *                            calc() with one) only places the tail: the room the kit keeps for it is then the default's (1.6.1)
  *   --kit-bubble-edge, --kit-bubble-edge-width   the outline (--kit-edge, --edge, currentColor; 2px)
  *   --kit-bubble-bg          the fill: OPAQUE (--kit-card, --card, Canvas). A see-through one is laid over Canvas, so it looks solid
  *   --kit-bubble-ink         the letters (--kit-ink, --ink, CanvasText)
@@ -122,10 +133,15 @@
   --kb-depth: 11px;
   --kb-room: calc(var(--kb-r) + var(--kb-depth) + 1px);          /* a corner to the tail's middle: the tail never runs into a corner */
   --kb-at: max(var(--kb-room), var(--kit-tail-at, 28px));
+  /* 1.6.1: the same as a plain length, for the side's minimum size: --kb-tail-len is registered as a <length> (below), so a
+   * percentage there (of the bubble, where it places the tail) becomes 28px instead of a share of the bubble's parent. */
+  --kb-tail-len: var(--kit-tail-at, 28px);
+  --kb-at-len: max(var(--kb-room), var(--kb-tail-len));
   /* The tail's middle along its side, from the inside of the outline (where the tail is placed from): --kit-tail-at is from the outside. */
   --kb-anchor: clamp(calc(var(--kb-room) - var(--kb-w)), calc(var(--kb-at) - var(--kb-w)), calc(100% + var(--kb-w) - var(--kb-room)));
 }
-:where(.kit-bubble) { position: relative; margin: 0; } /* the app places it as it likes (position: absolute too) */
+@property --kb-tail-len { syntax: "<length>"; inherits: false; initial-value: 28px; }
+:where(.kit-bubble) { position: relative; margin: 0; max-width: 100%; } /* the app places it as it likes (position: absolute too, its own max-width) */
 .kit-bubble[class] {
   isolation: isolate; box-sizing: border-box; min-width: 0;
   padding: var(--kit-bubble-pad-y, 10px) var(--kit-bubble-pad-x, 14px);
@@ -135,11 +151,16 @@
   border: var(--kb-w) solid transparent; border-radius: var(--kb-r); outline-offset: 2px; box-shadow: none;
   background: linear-gradient(var(--kb-bg), var(--kb-bg)) padding-box, linear-gradient(Canvas, Canvas) padding-box, linear-gradient(var(--kb-edge), var(--kb-edge)) border-box;
   color: var(--kit-bubble-ink, var(--kit-ink, var(--ink, CanvasText))); font-family: var(--kit-bubble-font, inherit);
-  filter: var(--kit-bubble-shadow, none); overflow: visible; overflow-wrap: anywhere; clip-path: none;
+  filter: var(--kit-bubble-shadow, none); overflow: visible; clip-path: none;
+  /* 1.6.1: whole words. break-word, not anywhere: the bubble's smallest width (min-content) is its longest word, never one letter,
+   * so a bubble sized by its text (fit-content, a min-content or auto track, position: absolute) keeps its words; a word breaks only
+   * where it is longer than the room the layout gives (max-width: 100% above keeps such a word from carrying the bubble off it).
+   * min-width stays 0: a row whose mascot does not give way still never runs off the screen (docs/KIT.md, the bubble's room). */
+  overflow-wrap: break-word;
 }
 /* A side with the tail is long enough for it, so a one-line bubble keeps the tail where a three-line one has it. */
-.kit-bubble:is([data-tail="left"], [data-tail="right"])[class] { min-height: calc(var(--kb-at) + var(--kb-room)); align-content: center; }
-.kit-bubble:is([data-tail="top"], [data-tail="bottom"])[class] { min-width: min(100%, calc(var(--kb-at) + var(--kb-room))); min-height: calc(2 * var(--kb-r)); }
+.kit-bubble:is([data-tail="left"], [data-tail="right"])[class] { min-height: calc(var(--kb-at-len) + var(--kb-room)); align-content: center; }
+.kit-bubble:is([data-tail="top"], [data-tail="bottom"])[class] { min-width: min(100%, calc(var(--kb-at-len) + var(--kb-room))); min-height: calc(2 * var(--kb-r)); }
 /* A triangle pointing left with its base on the edge, then turned to the tail's side. ::before has the outline's colour and reaches 1 px
  * into the outline; ::after is the fill, reaching over the outline into the bubble, its tip pulled in by the outline's width × √2 so
  * its 45° flanks leave an outline as thick as the bubble's. Both are decorative: no text, no events, nothing for a screen reader. */
