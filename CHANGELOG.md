@@ -2,6 +2,11 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.8.2] - 2026-12-07
+### Fixed
+- The audit no longer falls back to a github.io address when an app has no `url` in `app.json`: the `address` check fails plainly ("no url in app.json") and `og-tags` leaves the comparison to it.
+- Service worker cache `rvlabs-skeleton-0.8.2`.
+
 ## [0.8.1] - 2026-12-07
 ### Changed
 - **Kit 1.6.1** (`docs/KIT.md`, "Upgrading from 1.6.0 to 1.6.1"): what the rollout of 1.5 to the eight apps found. Nothing an app must change; checked against the eight apps' layouts at 360 × 640, 100 % and 130 % text.

@@ -315,8 +315,8 @@ check('og-tags', 'safe', 'og and twitter tags', () => {
   const miss = need.filter((p) => !html.includes(`property="${p}"`));
   if (!/name="twitter:card" content="summary_large_image"/.test(html)) miss.push('twitter:card');
   const img = meta(/property="og:image" content="([^"]+)"/) || '';
-  const home = appJson.json?.url || `https://grojasv.github.io/${repo}/`;
-  if (img && !img.startsWith(`${home}icons/og.png`)) miss.push(`og:image is ${img}, not ${home}icons/og.png`);
+  const home = appJson.json?.url; // no url: the address check fails it; nothing to compare og:image with here
+  if (img && home && !img.startsWith(`${home}icons/og.png`)) miss.push(`og:image is ${img}, not ${home}icons/og.png`);
   return miss.length ? FAIL(miss.join(', ')) : PASS('all, og:image absolute');
 });
 // The address (kit 1.5.1, docs/CONVENTIONS.md § 2): every app at https://<subdomain>.rvlabs.app/, CNAME on its branch, the old
@@ -324,6 +324,7 @@ check('og-tags', 'safe', 'og and twitter tags', () => {
 check('address', 'behaviour', 'the app lives at https://<subdomain>.rvlabs.app/ (app.json subdomain and url, CNAME, no old address left)', () => {
   const j = appJson.json;
   if (!j) return FAIL('no app.json');
+  if (!j.url) return FAIL(`no url in app.json: every app lives at https://<subdomain>.rvlabs.app/. node scripts/subdomain.mjs ${dir} (from the skeleton) sets it`);
   if (!j.subdomain) return FAIL(`no subdomain in app.json: still at ${j.url}. node scripts/subdomain.mjs ${dir} (from the skeleton) moves it`);
   const want = address(j.subdomain), host = new URL(want).host, bad = [];
   if (j.url !== want) bad.push(`app.json url is ${j.url}`);

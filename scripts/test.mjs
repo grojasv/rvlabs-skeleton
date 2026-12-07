@@ -305,6 +305,13 @@ test('audit (kit 1.5): the language switch is the kit\'s and the first open foll
   assert.equal(fb.byId['lang-detect'].status, 'FAIL');
   assert.match(fb.byId['lang-detect'].reason, /fallback/);
 });
+test('audit: an app with no url fails the address check plainly, never audited against a github.io address', () => {
+  const r = audit((tmp) => appJsonIn(tmp, (j) => { delete j.url; return j; }));
+  assert.equal(r.byId.address.status, 'FAIL');
+  assert.match(r.byId.address.reason, /no url in app\.json/);
+  assert.equal(r.byId['og-tags'].status, 'PASS', r.byId['og-tags'].reason);
+  assert.ok(!JSON.stringify(r).includes('github.io'), 'no github.io address is built');
+});
 test('audit (kit 1.5): the speech bubble is the kit\'s: no tail or outline of the app\'s own', () => {
   const ok = audit(() => {});
   assert.equal(ok.byId.bubble.status, 'PASS', ok.byId.bubble.reason);
