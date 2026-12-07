@@ -19,7 +19,7 @@
 (function (root) {
   'use strict';
   const Kit = (root.Kit = root.Kit || {});
-  Kit.VERSION = '1.5.1';
+  Kit.VERSION = '1.6.0';
 
   // ---------- where the app lives: this file is <base>kit/core.js ----------
   // Never throws: on about:blank or a data: page (an icon script that loads the kit inline) there is no folder to work

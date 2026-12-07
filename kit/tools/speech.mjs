@@ -6,13 +6,15 @@
 //     --force                              record again the clips that exist
 //     --dry                                say what it would record and how many characters that is; no network, no files
 //     --key-file <path>                    read the API key from a file instead of the environment
-//   node kit/tools/speech.mjs --check      no network: every clip exists, nothing is stray, and every sentence of a recorded language has its clip
-//   node kit/tools/speech.mjs --list       the lines, with their keys and whether they are recorded
-//   node kit/tools/speech.mjs --voices     the voices of the provider's account (elevenlabs)
+//   node kit/tools/speech.mjs --check      no network: every clip exists and is of the voice and spelling of the config, nothing is
+//                                          stray, and every sentence of a recorded language has its clip
+//   node kit/tools/speech.mjs --list       the lines, with their keys, whether they are recorded, and what the voice is given to say
+//   node kit/tools/speech.mjs --voices     the voices of the provider (elevenlabs: the account's; kokoro: the model's)
 //   --app <path>                           another app than the one this kit copy is in
 //
 // What it reads, in the app:
-//   speech/config.json   { langs: ['es'], provider, voices: { es: { voice, model, style, speed, language, provider } } }
+//   speech/config.json   { langs: ['es'], provider, voices: { es: { voice, model, style, speed, language, provider, speaker, lang,
+//                        delivery, respell } } }
 //   speech/phrases.mjs   export default ({ root, json, lines }) => ({ es: [...], ca: [...], en: [...] })   every text the app may say.
 //                        lines(vars) expands data/lines.json: a line with {name} once per value in vars.name[lang]; a line whose
 //                        placeholder has no values is left to the phone's voice. Without the file: lines() with no vars.
@@ -25,12 +27,26 @@
 //                nothing sent anywhere. Needs the dev dependency sherpa-onnx-node 1.x (the 2.x line dropped the phonemizer Piper
 //                needs) and an encoder: afconvert (on every Mac) or ffmpeg. The voice model (60 to 80 MB) is downloaded once into
 //                ~/.cache/rvlabs-speech (RVLABS_SPEECH_CACHE moves it). voice: a Piper voice name, speaker: for a model with several.
+//   kokoro       Kokoro 82M (multi-lang v1.0), open source and local like Piper, on the same sherpa-onnx-node, more expressive.
+//                voice: a Kokoro voice name (em_santa, am_santa…; --voices lists them), lang: the accent it reads with (es, es-419,
+//                en-us, en-gb). The model (350 MB) is downloaded once into the same cache. speaker: a speaker id instead of the name.
 //   elevenlabs   ELEVENLABS_API_KEY. openai: OPENAI_API_KEY. More natural, paid; the texts of the lines are sent to them.
 //   say          the Mac's own voice: only to try the pipeline, it is no better than a phone's voice.
+//
+// Shaping the voice (both optional, per language):
+//   delivery     piper and kokoro: { shout: { speed, varispeed }, calm: { speed, varispeed }, compress: { threshold, ratio },
+//                normalize: -1 }. A sentence ending in '!' is said with shout, any other with calm; varispeed plays the clip faster
+//                (> 1: higher and quicker) or slower; the silence around it is trimmed; then a light compressor and a peak level in
+//                dBFS. Part of the voice: changing it records everything again.
+//   respell      { "Mitad": "Mitá" }: whole words, case-sensitive, replaced in the text the voice is given, never in the app. The
+//                key stays the sentence's own; a sentence a respelling changes gets a tag of its own (the voice's tag and the
+//                spoken text), so editing one respelling records again only the sentences it touches.
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, mkdtempSync, realpathSync, createWriteStream, openSync, readSync, closeSync, fstatSync } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
 import { join, dirname, resolve } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -80,6 +96,70 @@ async function phrases() {
   return out;
 }
 
+// ---------- the pure parts: how a sentence is given to the voice and shaped after (exported for the tests) ----------
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// The text the voice is given: each word of the map replaced by its respelling, whole words only (a letter or digit next to it
+// means it is part of another word), case-sensitive, all at once (a respelling is never respelled again).
+export function respell(text, map) {
+  const words = Object.keys(map || {}).map((w) => w.normalize('NFC')).filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!words.length) return text;
+  const to = Object.fromEntries(Object.entries(map).map(([a, b]) => [a.normalize('NFC'), String(b).normalize('NFC')]));
+  const re = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])(?:${words.map(escape).join('|')})(?![\\p{L}\\p{M}\\p{N}_])`, 'gu');
+  return text.normalize('NFC').replace(re, (w) => to[w]);
+}
+// The voice's tag: everything that changes how it sounds (the provider, the voice, the model, the speed, the delivery…), never the
+// respellings. Keys with no value are left out, so a config written before a field existed keeps its tag and its clips.
+export function voiceTag(v) {
+  const { tag, respell: _, ...sound } = v;
+  return createHash('sha256').update(JSON.stringify(sound)).digest('hex').slice(0, 6);
+}
+// A clip's tag: the voice's, or for a sentence said with other words, one of its own from the voice's tag and those words.
+export const clipTag = (tag, text, spoken) => (spoken === text ? tag : createHash('sha256').update(tag + spoken).digest('hex').slice(0, 6));
+// shout for a sentence ending in '!' (a closing quote or bracket after it is fine), calm for any other.
+export const mode = (text) => (/![\s"'»”’)\]]*$/.test(text) ? 'shout' : 'calm');
+// Plays the samples at factor times the speed (linear interpolation): > 1 is shorter, higher and quicker.
+export function varispeed(samples, factor) {
+  if (!factor || factor === 1) return samples;
+  const n = Math.floor(samples.length / factor), out = new Float32Array(n);
+  for (let k = 0; k < n; k++) { const x = k * factor, x0 = Math.floor(x), f = x - x0; out[k] = (samples[x0] || 0) * (1 - f) + (samples[x0 + 1] || 0) * f; }
+  return out;
+}
+// The silence before and after, cut, keeping a few milliseconds so the first and last sounds are whole.
+export function trim(samples, rate, { floor = 0.005, before = 8, after = 16 } = {}) {
+  let i = 0, j = samples.length - 1;
+  while (i < j && Math.abs(samples[i]) < floor) i++;
+  while (j > i && Math.abs(samples[j]) < floor) j--;
+  return samples.slice(Math.max(0, i - Math.round(rate * before / 1000)), Math.min(samples.length, j + 1 + Math.round(rate * after / 1000)));
+}
+// A light compressor: an envelope follower (3 ms attack, 120 ms release) turns down what goes over the threshold by the ratio.
+export function compress(samples, rate, { threshold = 0.25, ratio = 3 } = {}) {
+  const out = Float32Array.from(samples), att = Math.exp(-1 / (rate * 0.003)), rel = Math.exp(-1 / (rate * 0.12));
+  let env = 0;
+  for (let k = 0; k < out.length; k++) {
+    const x = Math.abs(out[k]);
+    env = x > env ? att * env + (1 - att) * x : rel * env + (1 - rel) * x;
+    if (env > threshold) out[k] *= Math.pow(env / threshold, 1 / ratio - 1);
+  }
+  return out;
+}
+// The loudest sample at db dBFS.
+export function normalize(samples, db) {
+  let peak = 0;
+  for (const x of samples) peak = Math.max(peak, Math.abs(x));
+  if (!peak) return samples;
+  const g = 10 ** (db / 20) / peak, out = new Float32Array(samples.length);
+  for (let k = 0; k < out.length; k++) out[k] = samples[k] * g;
+  return out;
+}
+// What delivery does to a sentence the voice has said: the speed of its mode, then the silence trimmed, compressed, levelled.
+export function shape(samples, rate, text, delivery) {
+  const m = delivery[mode(text)] || {};
+  let s = trim(varispeed(Float32Array.from(samples), m.varispeed), rate);
+  if (delivery.compress) s = compress(s, rate, delivery.compress);
+  if (delivery.normalize != null) s = normalize(s, delivery.normalize);
+  return s;
+}
+
 // ---------- the providers: text in, audio bytes out ----------
 async function post(url, headers, body, tries = 3) {
   for (let i = 1; ; i++) {
@@ -104,38 +184,89 @@ function wav(samples, rate) {
   for (let i = 0; i < samples.length; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), 44 + i * 2);
   return b;
 }
-// A Piper voice, ready to speak: the model is fetched once and kept outside the repo.
-const PIPER_MODELS = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models';
+// The local voices' models: fetched once and kept outside the repo, on this computer or in the CI cache.
+const MODELS = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models';
+const cacheDir = () => process.env.RVLABS_SPEECH_CACHE || join(homedir(), '.cache', 'rvlabs-speech');
+async function fetchModel(name, file, what, missing) {
+  const dir = join(cacheDir(), name);
+  if (existsSync(join(dir, file))) return dir;
+  mkdirSync(cacheDir(), { recursive: true });
+  console.log(`downloading ${what} (once)…`);
+  const res = await fetch(`${MODELS}/${name}.tar.bz2`);
+  if (!res.ok) throw new Error(`${missing} (${res.status})`);
+  const tar = join(cacheDir(), `${name}.tar.bz2`);
+  try { await pipeline(Readable.fromWeb(res.body), createWriteStream(tar)); execFileSync('tar', ['-xjf', tar, '-C', cacheDir()]); } finally { rmSync(tar, { force: true }); }
+  if (!existsSync(join(dir, file))) throw new Error(`${name}.tar.bz2 has no ${file}`);
+  return dir;
+}
+function sherpa() {
+  try { return createRequire(join(root, 'package.json'))('sherpa-onnx-node'); } catch {
+    try { return createRequire(import.meta.url)('sherpa-onnx-node'); } catch { throw new Error('the piper and kokoro voices need a dev dependency: npm install --save-dev sherpa-onnx-node@1.13.8'); }
+  }
+}
 const engines = new Map();
+// A Piper voice, ready to speak.
 async function piper(voice) {
   if (engines.has(voice)) return engines.get(voice);
-  let sherpa;
-  try { sherpa = createRequire(join(root, 'package.json'))('sherpa-onnx-node'); } catch {
-    try { sherpa = createRequire(import.meta.url)('sherpa-onnx-node'); } catch { throw new Error('the piper voice needs a dev dependency: npm install --save-dev sherpa-onnx-node@1.13.8'); }
-  }
-  const cache = process.env.RVLABS_SPEECH_CACHE || join(homedir(), '.cache', 'rvlabs-speech');
-  const model = join(cache, `vits-piper-${voice}`);
-  if (!existsSync(join(model, `${voice}.onnx`))) {
-    mkdirSync(cache, { recursive: true });
-    console.log(`downloading the voice ${voice} (once)…`);
-    const res = await fetch(`${PIPER_MODELS}/vits-piper-${voice}.tar.bz2`);
-    if (!res.ok) throw new Error(`no Piper voice called ${voice} (${res.status}): see https://rhasspy.github.io/piper-samples/ for the names`);
-    const tar = join(cache, `${voice}.tar.bz2`);
-    writeFileSync(tar, Buffer.from(await res.arrayBuffer()));
-    try { execFileSync('tar', ['-xjf', tar, '-C', cache]); } finally { rmSync(tar, { force: true }); }
-  }
-  const tts = new sherpa.OfflineTts({ model: { vits: { model: join(model, `${voice}.onnx`), tokens: join(model, 'tokens.txt'), dataDir: join(model, 'espeak-ng-data') }, numThreads: 2, provider: 'cpu' }, maxNumSentences: 1 });
+  const model = await fetchModel(`vits-piper-${voice}`, `${voice}.onnx`, `the voice ${voice}`, `no Piper voice called ${voice}: see https://rhasspy.github.io/piper-samples/ for the names`);
+  const tts = new (sherpa().OfflineTts)({ model: { vits: { model: join(model, `${voice}.onnx`), tokens: join(model, 'tokens.txt'), dataDir: join(model, 'espeak-ng-data') }, numThreads: 2, provider: 'cpu' }, maxNumSentences: 1 });
   engines.set(voice, tts);
   return tts;
 }
+// Kokoro's voice names, from the model itself: the ONNX metadata entry speaker2id ('af_alloy->0,…,em_santa->53'), near the end of the file.
+function kokoroVoices(dir) {
+  const fd = openSync(join(dir, 'model.onnx'), 'r');
+  try {
+    const size = fstatSync(fd).size, n = Math.min(size, 1 << 20), b = Buffer.alloc(n);
+    readSync(fd, b, 0, n, size - n);
+    const at = b.lastIndexOf('speaker2id');
+    if (at < 0) throw new Error('the Kokoro model lists no voices');
+    let i = at + 'speaker2id'.length + 1, len = 0, shift = 0; // the value: a 0x12 tag, a varint length, the text
+    for (;;) { const byte = b[i++]; len |= (byte & 0x7f) << shift; shift += 7; if (byte < 0x80) break; }
+    return Object.fromEntries(b.toString('utf8', i, i + len).split(',').map((x) => x.split('->')).map(([name, id]) => [name, Number(id)]));
+  } finally { closeSync(fd); }
+}
+async function kokoro(model, lang) {
+  const id = `${model}|${lang}`;
+  if (engines.has(id)) return engines.get(id);
+  const dir = await fetchModel(model, 'model.onnx', `the Kokoro model ${model}, 350 MB`, `no Kokoro model called ${model}`);
+  const lexicon = join(dir, /^en-gb/i.test(lang) ? 'lexicon-gb-en.txt' : 'lexicon-us-en.txt');
+  const tts = new (sherpa().OfflineTts)({
+    model: { kokoro: { model: join(dir, 'model.onnx'), voices: join(dir, 'voices.bin'), tokens: join(dir, 'tokens.txt'), dataDir: join(dir, 'espeak-ng-data'), dictDir: join(dir, 'dict'), lexicon, lang }, numThreads: 2, provider: 'cpu' },
+    maxNumSentences: 1,
+  });
+  const e = { tts, voices: kokoroVoices(dir) };
+  engines.set(id, e);
+  return e;
+}
+// A local voice's samples, shaped by the delivery when there is one, as an .m4a.
+function local({ samples, sampleRate }, text, v) {
+  const s = v.delivery ? shape(samples, sampleRate, text, v.delivery) : samples;
+  const tmp = mkdtempSync(join(tmpdir(), 'speech-'));
+  try { writeFileSync(join(tmp, 'a.wav'), wav(s, sampleRate)); return encode(join(tmp, 'a.wav'), tmp); } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+const speedOf = (text, v) => (v.delivery?.[mode(text)]?.speed ?? v.speed) || 1;
 const PROVIDERS = {
   piper: {
-    ext: 'm4a', voice: { es: 'es_ES-davefx-medium', ca: 'ca_ES-upc_ona-medium', en: 'en_GB-alba-medium' },
+    ext: 'm4a', local: true, voice: { es: 'es_ES-davefx-medium', ca: 'ca_ES-upc_ona-medium', en: 'en_GB-alba-medium' },
     async speak(text, v) {
       const tts = await piper(v.voice);
-      const a = tts.generate({ text, sid: v.speaker || 0, speed: v.speed || 1 });
-      const tmp = mkdtempSync(join(tmpdir(), 'speech-'));
-      try { writeFileSync(join(tmp, 'a.wav'), wav(a.samples, a.sampleRate)); return encode(join(tmp, 'a.wav'), tmp); } finally { rmSync(tmp, { recursive: true, force: true }); }
+      return local(tts.generate({ text, sid: v.speaker || 0, speed: speedOf(text, v) }), text, v);
+    },
+  },
+  kokoro: {
+    ext: 'm4a', local: true, model: 'kokoro-multi-lang-v1_0', lang: { es: 'es', en: 'en-us' },
+    needs: 'a Kokoro voice name (node kit/tools/speech.mjs --provider kokoro --voices lists them)',
+    async speak(text, v) {
+      if (!v.lang) throw new Error('kokoro: no lang for this language (Kokoro has no Catalan): set voices.<lang>.lang, or use piper');
+      const { tts, voices } = await kokoro(v.model, v.lang);
+      const sid = v.speaker ?? voices[v.voice];
+      if (sid == null) throw new Error(`kokoro: no voice called ${v.voice} in ${v.model}: ${Object.keys(voices).join(', ')}`);
+      return local(tts.generate({ text, sid, speed: speedOf(text, v) }), text, v);
+    },
+    async voices() {
+      const dir = await fetchModel(this.model, 'model.onnx', `the Kokoro model ${this.model}, 350 MB`, `no Kokoro model called ${this.model}`);
+      return Object.entries(kokoroVoices(dir)).map(([name, id]) => `${name}  ${id}`);
     },
   },
   elevenlabs: {
@@ -173,12 +304,19 @@ function voiceFor(lang, config) {
   const provider = opt('provider') || c.provider || config.provider || 'piper';
   const P = PROVIDERS[provider];
   if (!P) throw new Error(`unknown provider ${provider} (${Object.keys(PROVIDERS).join(', ')})`);
-  if (opt('provider') && opt('provider') !== (c.provider || config.provider)) for (const k of ['voice', 'model', 'settings', 'language', 'speaker']) delete c[k]; // another provider's ids mean nothing here
-  const voice = opt('voice') || c.voice || (typeof P.voice === 'object' ? P.voice[lang] : P.voice);
+  if (opt('provider') && opt('provider') !== (c.provider || config.provider)) for (const k of ['voice', 'model', 'settings', 'language', 'speaker', 'lang']) delete c[k]; // another provider's ids mean nothing here
+  const of = (d) => (d && typeof d === 'object' ? d[lang] : d);
+  const voice = opt('voice') || c.voice || of(P.voice);
+  // In this order and with these names: the tag is a hash of this object, and the apps' clips are named after it.
   const v = { provider, voice, model: c.model || P.model, style: c.style, speed: c.speed, language: c.language, settings: c.settings, speaker: c.speaker };
-  v.tag = createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 6);
+  if (P.lang) v.lang = c.lang || of(P.lang);
+  if (P.local && c.delivery) v.delivery = c.delivery;
+  v.tag = voiceTag(v);
+  if (c.respell) v.respell = c.respell; // not in the tag: a respelling changes only the clips of the sentences it touches
   return { v, P };
 }
+// The file a sentence's clip has, for this voice and its respellings.
+const clipFile = (lang, key, text, v, P) => `${lang}/${key}-${clipTag(v.tag, text, respell(text, v.respell))}.${P.ext}`;
 function apiKey(P) {
   if (!P.env) return '';
   const key = opt('key-file') ? readFileSync(opt('key-file'), 'utf8').trim() : process.env[P.env];
@@ -193,15 +331,17 @@ const onDisk = (lang) => (existsSync(rel(lang)) ? readdirSync(rel(lang)).filter(
 const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
 
 // Every problem a release must not ship with. No network.
-function check(manifest, all) {
+function check(manifest, all, config) {
   const problems = [];
   for (const [lang, clips] of Object.entries(manifest.clips)) {
     if (!LANGS.includes(lang)) { problems.push(`manifest: unknown language ${lang}`); continue; }
+    const { v, P } = voiceFor(lang, config);
     const files = new Set(Object.values(clips));
     for (const [key, file] of Object.entries(clips)) {
       if (!new RegExp(`^${lang}/${key}-[0-9a-f]{6}\\.\\w+$`).test(file)) problems.push(`manifest ${lang}.${key}: odd file name ${file}`);
       else if (!existsSync(rel(file)) || !statSync(rel(file)).size) problems.push(`missing or empty: speech/${file}`);
       if (!all[lang].has(key)) problems.push(`speech/${file}: a clip of a sentence the app no longer says`);
+      else if (v.voice && file !== clipFile(lang, key, all[lang].get(key), v, P)) problems.push(`${NAMES[lang]} sentence recorded with another voice, delivery or respelling: ${all[lang].get(key)}`);
     }
     for (const f of onDisk(lang)) if (!files.has(f)) problems.push(`stray file: speech/${f}`);
     if (files.size) for (const [key, text] of all[lang]) if (!clips[key]) problems.push(`${NAMES[lang]} sentence with no recording: ${text}`);
@@ -211,63 +351,73 @@ function check(manifest, all) {
 }
 
 // ---------- run ----------
-const config = readJson(rel('config.json'), {});
-const all = await phrases();
-const manifest = readManifest();
+async function main() {
+  const config = readJson(rel('config.json'), {});
+  const all = await phrases();
+  const manifest = readManifest();
 
-if (flag('check')) {
-  const problems = check(manifest, all);
-  if (problems.length) { console.error(problems.join('\n')); console.error(`\n${problems.length} problem(s) with the recordings: node kit/tools/speech.mjs records what is missing and removes what is stale`); process.exit(1); }
-  const parts = LANGS.map((l) => { const files = Object.values(manifest.clips[l] || {}); return `${l} ${files.length}/${all[l].size}${files.length ? ` (${kb(files.reduce((n, f) => n + statSync(rel(f)).size, 0))})` : ''}`; });
-  console.log(`speech: ok (recorded lines: ${parts.join(', ')})`);
-  process.exit(0);
-}
-if (flag('list')) {
-  for (const l of LANGS) for (const [key, text] of all[l]) console.log(`${l}  ${key}  ${manifest.clips[l]?.[key] ? 'recorded' : 'phone   '}  ${text}`);
-  process.exit(0);
-}
-if (flag('voices')) {
-  const { P } = voiceFor('es', config);
-  if (!P.voices) { console.error('this provider has no voice list here'); process.exit(2); }
-  console.log((await P.voices(apiKey(P))).join('\n'));
-  process.exit(0);
-}
-
-const langs = (opt('lang') ? opt('lang').split(',') : config.langs || ['es']).filter((l) => LANGS.includes(l)).sort((a, b) => LANGS.indexOf(a) - LANGS.indexOf(b));
-let recorded = 0, kept = 0, removed = 0, chars = 0;
-for (const lang of langs) {
-  const { v, P } = voiceFor(lang, config);
-  if (!v.voice) { console.error(`${NAMES[lang]}: no voice. ${v.provider} needs ${P.needs || 'one'}: set voices.${lang}.voice in speech/config.json or pass --voice`); process.exit(2); }
-  const before = manifest.clips[lang] || {}, after = {};
-  const todo = [];
-  for (const [key, text] of all[lang]) {
-    const file = `${lang}/${key}-${v.tag}.${P.ext}`;
-    if (!flag('force') && before[key] === file && existsSync(rel(file))) { after[key] = file; kept++; } else todo.push({ key, text, file });
+  if (flag('check')) {
+    const problems = check(manifest, all, config);
+    if (problems.length) { console.error(problems.join('\n')); console.error(`\n${problems.length} problem(s) with the recordings: node kit/tools/speech.mjs records what is missing and removes what is stale`); process.exit(1); }
+    const parts = LANGS.map((l) => { const files = Object.values(manifest.clips[l] || {}); return `${l} ${files.length}/${all[l].size}${files.length ? ` (${kb(files.reduce((n, f) => n + statSync(rel(f)).size, 0))})` : ''}`; });
+    console.log(`speech: ok (recorded lines: ${parts.join(', ')})`);
+    process.exit(0);
   }
-  chars += todo.reduce((n, x) => n + x.text.length, 0);
-  if (flag('dry')) { for (const x of todo) console.log(`${lang}  would record  ${x.text}`); continue; }
-  const key = todo.length ? apiKey(P) : '';
-  mkdirSync(rel(lang), { recursive: true });
-  try {
-    for (const x of todo) {
-      const audio = await P.speak(x.text, v, key);
-      if (!audio.length) throw new Error(`empty audio for: ${x.text}`);
-      writeFileSync(rel(x.file), audio);
-      after[x.key] = x.file;
-      recorded++;
-      process.stdout.write(`\r${NAMES[lang]}: ${recorded} recorded`);
+  if (flag('list')) {
+    for (const l of LANGS) {
+      const { v } = voiceFor(l, config);
+      for (const [key, text] of all[l]) {
+        const spoken = respell(text, v.respell);
+        console.log(`${l}  ${key}  ${manifest.clips[l]?.[key] ? 'recorded' : 'phone   '}  ${text}${spoken !== text ? `  → said as: ${spoken}` : ''}`);
+      }
     }
-  } finally {
-    // Whatever happened, the manifest names exactly the clips that exist: a run that stops half way can be run again.
-    if (recorded) process.stdout.write('\n');
-    for (const [k, f] of Object.entries(before)) if (!after[k] && all[lang].has(k) && existsSync(rel(f))) after[k] = f; // not re-recorded yet: keep the old clip
-    manifest.clips[lang] = Object.fromEntries(Object.entries(after).sort());
-    const wanted = new Set(Object.values(after));
-    for (const f of onDisk(lang)) if (!wanted.has(f)) { rmSync(rel(f)); removed++; }
-    if (!Object.keys(after).length) { delete manifest.clips[lang]; if (existsSync(rel(lang)) && !readdirSync(rel(lang)).length) rmSync(rel(lang), { recursive: true }); }
-    manifest.clips = Object.fromEntries(LANGS.filter((l) => manifest.clips[l]).map((l) => [l, manifest.clips[l]]));
-    writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+    process.exit(0);
   }
+  if (flag('voices')) {
+    const { P } = voiceFor('es', config);
+    if (!P.voices) { console.error('this provider has no voice list here'); process.exit(2); }
+    console.log((await P.voices(apiKey(P))).join('\n'));
+    process.exit(0);
+  }
+
+  const langs = (opt('lang') ? opt('lang').split(',') : config.langs || ['es']).filter((l) => LANGS.includes(l)).sort((a, b) => LANGS.indexOf(a) - LANGS.indexOf(b));
+  let recorded = 0, kept = 0, removed = 0, chars = 0;
+  for (const lang of langs) {
+    const { v, P } = voiceFor(lang, config);
+    if (!v.voice) { console.error(`${NAMES[lang]}: no voice. ${v.provider} needs ${P.needs || 'one'}: set voices.${lang}.voice in speech/config.json or pass --voice`); process.exit(2); }
+    const before = manifest.clips[lang] || {}, after = {};
+    const todo = [];
+    for (const [key, text] of all[lang]) {
+      const file = clipFile(lang, key, text, v, P);
+      if (!flag('force') && before[key] === file && existsSync(rel(file))) { after[key] = file; kept++; } else todo.push({ key, text, spoken: respell(text, v.respell), file });
+    }
+    chars += todo.reduce((n, x) => n + x.spoken.length, 0);
+    if (flag('dry')) { for (const x of todo) console.log(`${lang}  would record  ${x.text}${x.spoken !== x.text ? `  → said as: ${x.spoken}` : ''}`); continue; }
+    const key = todo.length ? apiKey(P) : '';
+    mkdirSync(rel(lang), { recursive: true });
+    try {
+      for (const x of todo) {
+        const audio = await P.speak(x.spoken, v, key);
+        if (!audio.length) throw new Error(`empty audio for: ${x.text}`);
+        writeFileSync(rel(x.file), audio);
+        after[x.key] = x.file;
+        recorded++;
+        process.stdout.write(`\r${NAMES[lang]}: ${recorded} recorded`);
+      }
+    } finally {
+      // Whatever happened, the manifest names exactly the clips that exist: a run that stops half way can be run again.
+      if (recorded) process.stdout.write('\n');
+      for (const [k, f] of Object.entries(before)) if (!after[k] && all[lang].has(k) && existsSync(rel(f))) after[k] = f; // not re-recorded yet: keep the old clip
+      manifest.clips[lang] = Object.fromEntries(Object.entries(after).sort());
+      const wanted = new Set(Object.values(after));
+      for (const f of onDisk(lang)) if (!wanted.has(f)) { rmSync(rel(f)); removed++; }
+      if (!Object.keys(after).length) { delete manifest.clips[lang]; if (existsSync(rel(lang)) && !readdirSync(rel(lang)).length) rmSync(rel(lang), { recursive: true }); }
+      manifest.clips = Object.fromEntries(LANGS.filter((l) => manifest.clips[l]).map((l) => [l, manifest.clips[l]]));
+      writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+    }
+  }
+  if (flag('dry')) console.log(`dry run: ${chars} characters to record in ${langs.join(', ')}; ${kept} clips already there`);
+  else console.log(`speech: ${recorded} recorded (${chars} characters), ${kept} kept, ${removed} removed → speech/manifest.json`);
 }
-if (flag('dry')) console.log(`dry run: ${chars} characters to record in ${langs.join(', ')}; ${kept} clips already there`);
-else console.log(`speech: ${recorded} recorded (${chars} characters), ${kept} kept, ${removed} removed → speech/manifest.json`);
+// Run from the command line; imported (the tests), it only lends its pure parts.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) await main();

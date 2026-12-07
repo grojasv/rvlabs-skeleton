@@ -39,7 +39,7 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 | `tools/bubble.mjs` | The bubble rule as a check (1.5): no bubble tail of the app's own, no outline, fill, radius, shadow or padding written on the kit's bubble. Used by `validate.mjs` and the audit. |
 
 | `speech.js` | The voice: a recorded clip when the line has one, else the phone's best voice; a voice picker for More. Works alone. |
-| `tools/speech.mjs` | Records the app's lines with an open-source voice (Piper) into `speech/`; `--check` is part of `npm test`. |
+| `tools/speech.mjs` | Records the app's lines with an open-source voice (Piper or, since 1.6, Kokoro) into `speech/`, with a delivery per sentence and respellings for the voice (1.6); `--check` is part of `npm test`. |
 | `sound.js` | The sound identity (1.3): the mascot's jingle and a shared palette (success, error, win, notice, pop) synthesised with Web Audio, in the app's timbre, plus vibration. Moments only, behind the app's mute. Works alone. |
 | `share.js` | Share cards (1.3): the mascot, a headline, a big value and a few lines drawn on a canvas in the app's colours, with the app's name and address; a preview sheet with Share and Save. |
 | `tools/release.mjs` | Releases a new app version (1.3): `VERSION`, the `sw.js` cache and a `CHANGELOG.md` entry, in one go; fails loudly instead of guessing. |
@@ -896,6 +896,22 @@ more room, and the footer is the kit's; the result says how many.
 `--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
 making the control look different unless you mean to.
 
+## Upgrading from 1.5.1 to 1.6.0
+
+A richer recorded voice ([SPEECH.md](SPEECH.md)), only in `kit/tools/speech.mjs`. **Installed by itself:** every app's config (Piper with `voice`,
+`speaker`, `speed`; the eight apps and the skeleton, checked with `--dry` and `--check` before and after) makes byte-identical tags
+with 1.6.0, so no clip is recorded again and `npm test` passes.
+
+| # | Where | What 1.6.0 adds | What an app does |
+|---|---|---|---|
+| 1 | tools/speech.mjs | `"provider": "kokoro"`: Kokoro 82M on the same `sherpa-onnx-node` 1.13.8, voices by name (`em_santa`, `am_santa`…), `lang` for the accent. | Nothing, or move the mascot to a Kokoro voice: `speech/config.json`, `npm run speech`, listen, commit `speech/`. |
+| 2 | tools/speech.mjs | `delivery`: `shout` for a sentence ending in `!`, `calm` for the others (`speed`, `varispeed`), the silence trimmed, `compress`, `normalize`. Piper and Kokoro. | Optional, per language. It is part of the voice's tag: every clip is recorded again. |
+| 3 | tools/speech.mjs | `respell`: whole-word, case-sensitive respellings sent to the voice only; the key stays the sentence's, and only the sentences a respelling changes get new clips. `--list` and `--dry` show what is said. | Optional, per language. |
+| 4 | tools/speech.mjs | `--check` also fails on a clip whose tag is not the one the config makes now (it was recorded with another voice, delivery or respelling). | Nothing: every app's clips agree with its config. After changing the config, `npm run speech` before `npm test`. |
+| 5 | tools/speech.mjs | Imported, it runs nothing and exports its pure parts (`respell`, `voiceTag`, `clipTag`, `mode`, `varispeed`, `trim`, `compress`, `normalize`, `shape`) for tests. | Nothing. |
+
+Nothing else changes: no class, option or string is renamed.
+
 ## Upgrading from 1.5.0 to 1.5.1
 
 Every app moves to its own address, `https://<subdomain>.rvlabs.app/` (decided 2026-12-07, [CONVENTIONS.md § 2](CONVENTIONS.md#2-browser-facing-conventions)).
@@ -1010,3 +1026,4 @@ kit-update workflow then leaves that app on 1.3.2 (it commits only when the test
 | — | rvlabs-website | The shelf takes each app's new `docs/mascot.svg` and wears the rim on its dark themes. | Copy `docs/mascot.svg` to the website's `assets/mascots/<id>.svg` after `npm run icons`. |
 
 Nothing else changes: no class, option or string is renamed, and an app that does none of the steps keeps working with 1.3.2.
+

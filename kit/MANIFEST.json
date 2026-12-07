@@ -1,9 +1,9 @@
 {
-  "kit": "1.5.1",
+  "kit": "1.6.0",
   "files": {
-    "VERSION": "dfe7d71b3f428eb73ed853f8fded65e2986896e21d69f45ebf06bb623b450e14",
+    "VERSION": "cb1d9a30bc4ab8a397f39b7d786bb82aca0b816077eefc35d7c822017d75f6a5",
     "backup.js": "a0ffd04d213b7fb83d04e88e0f9006d098eafe67c7484c0133c602fd9d591b14",
-    "core.js": "68224fd4b4515477f536e4f7ff26fd6a2dc4e32ca651bb516d482cbe025f3e02",
+    "core.js": "2c901ee6ced387b9ee63f8b48c223f9c82dd09a5df1b3d5ca9c0c2345b613c66",
     "footer.js": "3fc9c597bac3464aa81012318ad7df3ce08d5a57ffff0be8cd171f1e39b7b95c",
     "i18n.js": "23da1ccc2fbce4c86ad059da86985a768150956e9d2cfa48d2cc204ec04f7040",
     "install.js": "b9edfa135cfac2773dcadc3319edc3e996143e503e833f0fc7cdefa2f17f325a",
@@ -22,7 +22,7 @@
     "tools/icons.mjs": "6980c2e93061863b1f2f5703d997ddbcb1d6813f8cd411da9a76b3882e2382ba",
     "tools/langs.mjs": "1269dfe7bccec06f4088718107c7eabe0ee0b399f7f51e9dd214197c786897a1",
     "tools/release.mjs": "6949284c69850b5f451cefddd0da24727d65c6926b07b64b1362b1171c23b281",
-    "tools/speech.mjs": "94e146d50dc57051479337035978b8a37be48d00144bb4ed4e61dce1e6fb6c90",
+    "tools/speech.mjs": "9ffb4c567b0714c3747f2b944568ed986a1826c1700bdd54408cda4d8f59360b",
     "update.js": "7e513fbc837477c8f3a4129edcb04ad6663b794abee81bf67e1db13925132e3e"
   }
 }

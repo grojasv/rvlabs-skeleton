@@ -1,5 +1,6 @@
 // Tests for the voice (kit/speech.js and kit/tools/speech.mjs): node scripts/test-speech.mjs
-// 1. The pure rules in Node: the key of a text, and which of a phone's voices is picked.
+// 1. The pure rules in Node: the key of a text, which of a phone's voices is picked, and the recording tool's respellings, tags and
+//    delivery (shout or calm, the varispeed, the trim, the level).
 // 2. The recording tool end to end on a throwaway app, with the Mac's own voice (macOS only: it needs `say` and `afconvert`).
 // 3. Real Chrome: a recorded line plays its clip and is cached, a line with no clip is read by the best phone voice, a clip that
 //    cannot be fetched falls back to the phone, cached clips play with no network, mute silences both, the picker remembers.
@@ -14,6 +15,7 @@ import { serve, ROOT } from './serve.mjs';
 
 const Speech = createRequire(import.meta.url)(join(ROOT, 'kit/speech.js'));
 const TOOL = join(ROOT, 'kit/tools/speech.mjs');
+const Tool = await import(TOOL); // imported, it only lends its pure parts
 let passed = 0, failed = 0;
 const fail = (name, e) => { failed++; console.error(`✗ ${name}\n  ${String(e.message).split('\n').slice(0, 8).join('\n  ')}`); };
 function test(name, fn) { try { fn(); passed++; } catch (e) { fail(name, e); } }
@@ -54,6 +56,58 @@ test('rank: Android codes (es_ES) and Edge natural voices', () => {
   assert.equal(names([V('español España', 'es_ES'), V('español Estados Unidos', 'es_US')], 'es')[0], 'español España es_ES');
   const edge = [V('Microsoft Helena - Spanish (Spain)', 'es-ES'), V('Microsoft Elvira Online (Natural) - Spanish (Spain)', 'es-ES', undefined, { localService: false })];
   assert.match(names(edge, 'es')[0], /Natural/);
+});
+
+test('respell: whole words only, case-sensitive, next to punctuation, with accents', () => {
+  const map = { Mitad: 'Mitá', fiera: 'fiéra', 'buenos días': 'buenos díass' };
+  assert.equal(Tool.respell('¡Mitad del combate, fiera!', map), '¡Mitá del combate, fiéra!');
+  assert.equal(Tool.respell('¿Fiera? fiera. (fiera) «fiera»', map), '¿Fiera? fiéra. (fiéra) «fiéra»', 'case-sensitive; punctuation is not part of a word');
+  assert.equal(Tool.respell('Las fieras, la Mitadita, aMitad.', map), 'Las fieras, la Mitadita, aMitad.', 'never inside another word');
+  assert.equal(Tool.respell('fieraé fieraá éfiera', map), 'fieraé fieraá éfiera', 'an accented letter is part of the word');
+  assert.equal(Tool.respell('Mitad'.normalize('NFD') + ' fiera', map), 'Mitá fiéra', 'any Unicode form');
+  assert.equal(Tool.respell('Hola, buenos días.', map), 'Hola, buenos díass.', 'several words');
+  assert.equal(Tool.respell('Mitad fiera', { Mitad: 'fiera', fiera: 'Mitad' }), 'fiera Mitad', 'all at once: a respelling is never respelled');
+  assert.equal(Tool.respell('Sigue así.', undefined), 'Sigue así.');
+});
+test('tags: an old config keeps its tag; the sound changes it; a respelling does not, except for the sentences it changes', () => {
+  const piper = { provider: 'piper', voice: 'es_ES-davefx-medium', model: undefined, style: undefined, speed: undefined, language: undefined, settings: undefined, speaker: undefined };
+  const recorded = Object.values(JSON.parse(readFileSync(join(ROOT, 'speech/manifest.json'), 'utf8')).clips.es || {})[0];
+  if (recorded) assert.equal(Tool.voiceTag(piper), recorded.match(/-([0-9a-f]{6})\./)[1], 'the tag of the clips this app has');
+  assert.equal(Tool.voiceTag({ provider: 'piper', voice: 'es_ES-sharvard-medium', speed: 0.95, speaker: 0 }), Tool.voiceTag({ provider: 'piper', voice: 'es_ES-sharvard-medium', model: undefined, speed: 0.95, speaker: 0 }));
+  const delivery = { shout: { speed: 1.28, varispeed: 1.04 }, calm: { speed: 1.05, varispeed: 0.97 }, compress: { threshold: 0.2, ratio: 3 }, normalize: -1 };
+  const kokoro = { provider: 'kokoro', voice: 'em_santa', model: 'kokoro-multi-lang-v1_0', lang: 'es-419', delivery };
+  const tag = Tool.voiceTag(kokoro);
+  assert.notEqual(Tool.voiceTag({ ...kokoro, delivery: { ...delivery, normalize: -2 } }), tag, 'the delivery is part of the voice');
+  assert.notEqual(Tool.voiceTag({ ...kokoro, model: 'kokoro-multi-lang-v1_1' }), tag, 'and the model');
+  assert.equal(Tool.voiceTag({ ...kokoro, respell: { Mitad: 'Mitá' }, tag: 'abcdef' }), tag, 'the respellings are not');
+  const clip = (text, map) => Tool.clipTag(tag, text, Tool.respell(text, map));
+  assert.equal(clip('Sigue así.', { Mitad: 'Mitá' }), tag, 'a sentence no respelling touches keeps the voice\'s tag');
+  const mitad = clip('¡Mitad del combate!', { Mitad: 'Mitá' });
+  assert.match(mitad, /^[0-9a-f]{6}$/);
+  assert.notEqual(mitad, tag);
+  assert.equal(clip('¡Mitad del combate!', { Mitad: 'Mitá', fiera: 'fiéra' }), mitad, 'another respelling leaves it alone');
+  assert.notEqual(clip('¡Mitad del combate!', { Mitad: 'Mitáa' }), mitad, 'editing its own records it again');
+});
+test('delivery: shout for a sentence ending in !, calm for the others', () => {
+  for (const t of ['¡Vamos!', '¡A darle con todo!', '«¡Vamos!»', '¡Vamos! ']) assert.equal(Tool.mode(t), 'shout', t);
+  for (const t of ['Sigue así.', '¿Listo?', '¡Vamos! Sigue.', 'Uno…', 'Hola']) assert.equal(Tool.mode(t), 'calm', t);
+});
+test('delivery: varispeed, trim and level', () => {
+  const s = Float32Array.from({ length: 24000 }, (_, i) => Math.sin(i / 10) * 0.5);
+  assert.equal(Tool.varispeed(s, 1.04).length, Math.floor(24000 / 1.04));
+  assert.equal(Tool.varispeed(s, 0.97).length, Math.floor(24000 / 0.97));
+  assert.equal(Tool.varispeed(s, 1), s);
+  const v = Tool.varispeed(s, 2);
+  assert.ok(Math.abs(v[100] - s[200]) < 1e-6, 'factor 2 takes every other sample');
+  const padded = new Float32Array(48000); padded.set(s.subarray(0, 2400), 24000); // 1 s of silence, 0.1 s of sound, silence
+  const t = Tool.trim(padded, 24000);
+  assert.ok(t.length > 2300 && t.length < 2400 + 24 * 8 + 24 * 16 + 2, `trimmed to the sound and a few ms: ${t.length}`);
+  const n = Tool.normalize(s, -1);
+  assert.ok(Math.abs(Math.max(...n.map(Math.abs)) - 10 ** (-1 / 20)) < 1e-6, 'the peak at -1 dBFS');
+  const c = Tool.compress(s, 24000, { threshold: 0.2, ratio: 3 });
+  assert.ok(Math.max(...c.subarray(2400).map(Math.abs)) < 0.4 && c.length === s.length, 'louder than the threshold is turned down (after the attack)');
+  const shaped = Tool.shape(padded, 24000, '¡Vamos!', { shout: { varispeed: 1.04 }, normalize: -1 });
+  assert.ok(shaped.length < t.length && Math.abs(Math.max(...shaped.map(Math.abs)) - 10 ** (-1 / 20)) < 1e-6);
 });
 
 // ---------- 2. the recording tool ----------
@@ -98,6 +152,14 @@ if (hasSay) {
     test('tool: a file nobody listed fails the check', () => {
       cpSync(join(app, 'speech', Object.values(manifest().clips.es)[0]), join(app, 'speech/es/old.m4a'));
       assert.match(tool(app, '--check').out, /stray file: speech\/es\/old\.m4a/);
+    });
+    test('tool: a respelling records again only the sentences it changes, and the check wants it', () => {
+      assert.match(tool(app).out, /3 recorded .*0 kept, 4 removed/, 'back to the config\'s voice; the stray file goes');
+      writeFileSync(join(app, 'speech/config.json'), JSON.stringify({ langs: ['es'], provider: 'say', voices: { es: { respell: { agua: 'awa' } } } }));
+      assert.match(tool(app, '--check').out, /Spanish sentence recorded with another voice, delivery or respelling: Es agua\./);
+      assert.match(tool(app, '--list').out, /Es agua\. {2}→ said as: Es awa\./);
+      assert.match(tool(app).out, /1 recorded .*2 kept, 1 removed/);
+      assert.ok(tool(app, '--check').ok);
     });
   } finally { rmSync(app, { recursive: true, force: true }); }
 } else console.log('speech: the recording tool is only tested on macOS (it uses `say`)');

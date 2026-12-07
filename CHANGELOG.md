@@ -2,6 +2,16 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.8.0] - 2026-12-07
+### Added
+- **Kit 1.6.0** (`docs/KIT.md`, "Upgrading from 1.5.1 to 1.6.0"): a richer recorded voice, in `kit/tools/speech.mjs` only, strictly backwards compatible (every app's clips keep their names).
+- Kokoro: `"provider": "kokoro"`, the open-source Kokoro 82M model on the same `sherpa-onnx-node`, voices by name (`em_santa`, `am_santa`…) and `lang` for the accent; downloaded once into the speech cache.
+- `delivery`: a sentence ending in ! is said with `shout`, any other with `calm` (`speed`, `varispeed`), the silence trimmed, a light `compress` and a `normalize` level, in plain JavaScript (Piper and Kokoro).
+- `respell`: whole-word respellings sent to the voice only; the key stays the sentence's, and only the sentences a respelling changes are recorded again. `--list` and `--dry` show what is said.
+- `--check` also fails on a clip recorded with another voice, delivery or respelling than the config's.
+- `docs/SPEECH.md`: Kokoro's Spanish and English voices, the Catalan Piper voices, and El Titán's new voice (Kokoro `em_santa` and `am_santa`; no Catalan clips).
+- Service worker cache `rvlabs-skeleton-0.8.0`.
+
 ## [0.7.1] - 2026-12-07
 ### Changed
 - **Kit 1.5.1** (`docs/KIT.md`, "Upgrading from 1.5.0 to 1.5.1"): every app moves to its own address, `https://<subdomain>.rvlabs.app/` (decided 2026-12-07, `docs/CONVENTIONS.md` § 2). `app.json` gets `subdomain` (a DNS label; then `url` must be that address), and `kit/tools/app-json.mjs --write` writes the `CNAME` file from it. The shelf entry (`scripts/shelf.mjs`) carries the app's `url`, so rvlabs.app can link to each address.
