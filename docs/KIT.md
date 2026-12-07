@@ -922,9 +922,13 @@ Every app moves to its own address, `https://<subdomain>.rvlabs.app/` (decided 2
    and "run this again" when it is slow), enforces HTTPS, sets the repo's homepage and checks the site live. Exit 0 means done.
 5. `node scripts/audit.mjs ../<app>`: `address` passes.
 
-The order matters only a little: pushing `CNAME` on a branch-published site is enough for GitHub to take the domain (see the note in
-[CONVENTIONS.md § 2](CONVENTIONS.md#2-browser-facing-conventions)); step 4 makes sure of it and does the rest. Never set the domain
-through the API before the `CNAME` file is on the branch: the next push without it would take the domain away again.
+**What the skeleton's move showed** (2026-12-07): on a site published from the branch, **pushing `CNAME` is what sets the domain**.
+Pages had `skeleton.rvlabs.app` as its custom domain while it was still building that push, the certificate went from
+`authorization_pending` to `approved` about 25 seconds after the push, and GitHub made no commit of its own. The second run then
+found the domain set, enforced HTTPS at once, and `http://` began to redirect within a minute (the tool waits for it). The old address
+answers 301 to the new one, deep links too (`…/rvlabs-skeleton/manifest.webmanifest` → `https://skeleton.rvlabs.app/manifest.webmanifest`).
+So: the files and the push first, the API second; the tool only calls `PUT …/pages cname=` when the domain is not set yet, and never before
+`CNAME` is on the branch, so the file and the setting never disagree. Keep `CNAME` in the repo: it is what each build reads.
 
 ## Upgrading from 1.4.0 to 1.5.0
 

@@ -49,8 +49,9 @@ All in `index.html`, the manifest and `icons/`. `scripts/validate.mjs` checks ea
     plus the apex and `www` for the website; `rvlabs.app` is a **verified domain** on the grojasv GitHub account, so only grojasv's repos
     can claim a subdomain of it. A new subdomain needs **no DNS work**: only the repo's `CNAME` file and its Pages setting.
   - **One command claims it**, from the skeleton's folder: `node scripts/subdomain.mjs ../<app>`. It writes the files (app.json,
-    CNAME and every place that repeats the address), then, once they are pushed, sets the Pages domain, waits for the certificate,
-    enforces HTTPS, sets the repo's homepage and checks the live site. It is safe to run again; it carries on where it stopped.
+    CNAME and every place that repeats the address); the push of `CNAME` is what sets the Pages domain (the site is published from
+    the branch); run it again after the push and it checks the domain, waits for the certificate (about half a minute), enforces
+    HTTPS, sets the repo's homepage and checks the live site. It is safe to run again; it carries on where it stopped.
   - **Moving an app's address strands what players saved at the old one.** A new address is a new origin to the phone: its
     `localStorage`, caches and service worker start empty, and an icon installed from the old address keeps pointing there (GitHub
     redirects it to the new address, where the app starts fresh). There is no migration, by decision; a player who cares exports a

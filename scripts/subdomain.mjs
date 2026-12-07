@@ -6,7 +6,8 @@
 //   2. The files (never committed by this tool): app.json "subdomain" and "url"; then the app's own
 //      `node kit/tools/app-json.mjs --write`, which writes CNAME, the head tags (og:url, og:image), the manifest and the README's
 //      ▶ Play line; then every other place in the app's tracked files that names its old address
-//      (https://grojasv.github.io/<repo>/…, and `https://grojasv.github.io/${ID}/` in validate.mjs) gets the new one.
+//      (https://grojasv.github.io/<repo>/…, also written as a regular expression in a test, and the template with ${ID} in the
+//      og:url check of the app's own validate.mjs) gets the new one.
 //      CHANGELOG.md and data/news.json are history: left alone. Other mentions of grojasv.github.io are listed, not changed.
 //   3. The path: the app is served from / now, not /<repo>/. It lists anything that depends on the old prefix (manifest start_url,
 //      scope and id; absolute paths in pages and in sw.js; any "/<repo>/" in code, tests and docs).
@@ -97,7 +98,9 @@ if (!dry) {
 const tracked = execFileSync('git', ['-C', dir, 'ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean);
 const TEXT = /\.(html?|css|m?js|cjs|json|webmanifest|md|txt|ya?ml|svg|sh)$|^CNAME$/;
 const HISTORY = /(^|\/)CHANGELOG\.md$|^data\/news\.json$/;
-const own = tracked.filter((f) => TEXT.test(f) && !f.startsWith('kit/') && existsSync(join(dir, f)));
+// The skeleton's own tools name the pattern they look for: never rewritten, even when the skeleton moves itself.
+const TOOLS = new Set(['scripts/subdomain.mjs', 'scripts/audit.mjs', 'scripts/validate.mjs'].filter(() => app.id === 'rvlabs-skeleton'));
+const own = tracked.filter((f) => TEXT.test(f) && !f.startsWith('kit/') && !TOOLS.has(f) && existsSync(join(dir, f)));
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const OLD_FULL = new RegExp(`https?://${esc(owner)}\\.github\\.io/(?:${esc(repo)}|\\$\\{ID\\})(?![\\w.-])`, 'g');
 const OLD_BARE = new RegExp(`(?<![/\\w.-])${esc(owner)}\\.github\\.io/${esc(repo)}(?![\\w.-])`, 'g');
@@ -213,8 +216,13 @@ if (root.status === 200) step('ok', `GET ${url} → 200`); else step('fail', `GE
 if (live.m?.short_name === want.short && live.m?.start_url === './') step('ok', `manifest.webmanifest: short_name "${live.m.short_name}", start_url ${live.m.start_url}, scope ${live.m.scope}`);
 else step('fail', `manifest.webmanifest at ${url} is not this app's (${live.m ? `short_name ${live.m.short_name}` : 'none'})`);
 if (live.aj?.url === url) step('ok', `app.json at ${url} says url ${url} (this commit is live)`); else step('wait', `app.json at ${url} says ${live.aj?.url || 'nothing'}: the push has not been built yet; run this again in a few minutes`);
-const http = await get(`http://${host}/`);
-const httpTo = http.headers.get?.('location');
+// GitHub takes a minute or two to start redirecting http:// once HTTPS is enforced.
+let http, httpTo;
+for (const t2 = Date.now(); ;) {
+  http = await get(`http://${host}/`); httpTo = http.headers.get?.('location');
+  if (([301, 308].includes(http.status) && httpTo === url) || Date.now() - t2 > Math.min(WAIT, 300000)) break;
+  await sleep(15000);
+}
 if ([301, 308].includes(http.status) && httpTo === url) step('ok', `GET http://${host}/ → ${http.status} ${httpTo}`); else step('fail', `GET http://${host}/ → ${http.status || http.error} ${httpTo || ''}`);
 const old = await get(OLD), oldTo = old.headers.get?.('location');
 if ([301, 302, 308].includes(old.status) && oldTo?.replace(/^http:/, 'https:') === url) step('ok', `GET ${OLD} → ${old.status} ${oldTo}`);

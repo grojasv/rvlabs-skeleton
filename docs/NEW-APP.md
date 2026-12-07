@@ -58,8 +58,8 @@ Then check that nothing broke: `npm test`.
 ## 4. Publish
 1. `npm test`, then commit and push.
 2. Claim the address, from the skeleton's folder: `node scripts/subdomain.mjs ../star-cards`. It turns Pages on (the `main` branch,
-   root folder), sets the custom domain from `CNAME`, waits for the certificate (minutes; if it takes longer it stops with exit 3: run
-   it again later), enforces HTTPS, sets the repo's homepage and checks `https://stars.rvlabs.app/` live. No DNS work: the wildcard
+   root folder), sets the custom domain from `CNAME`, waits for the certificate (under a minute for the skeleton; if it takes longer than
+   15 minutes it stops with exit 3: run it again later), enforces HTTPS, sets the repo's homepage and checks `https://stars.rvlabs.app/` live. No DNS work: the wildcard
    and the verified domain are there for good ([CONVENTIONS.md § 2](CONVENTIONS.md#2-browser-facing-conventions)).
 3. Add it to the shelf: `node scripts/shelf.mjs ../star-cards` in the skeleton prints its `projects.js` entry for rvlabs-website; its mascot goes in
    `assets/mascots/<id>.svg` (copy `docs/mascot.svg`) and two shots.
