@@ -1,7 +1,7 @@
 // The app in a real browser (Google Chrome through playwright-core): node scripts/test-browser.mjs
 // Needs `npm install` once (dev tooling only: the app itself has no dependencies) and Google Chrome.
-// Covers: the intro (plays, never flashes the hub, a tap skips it, no replay, ?intro, reduced motion), the language
-// switch, the example feature, the footer, What's new, mute and install help, the update flow and offline, and the
+// Covers: the intro (plays, never flashes the hub, a tap skips it, no replay, ?intro, reduced motion), the language rule and
+// the kit's language switch (CA · ES · EN, 44 × 44 taps), the example feature, the footer, What's new, mute and install help, the update flow and offline, and the
 // smallest supported screen (docs/CONVENTIONS.md § 10): nothing cut off at 360×640, 390×844, 412×915 and in landscape
 // 640×360 and 844×390, light and dark; the main action on screen without scrolling at 360×640; text at 130 % on 360×640
 // and 160 % on 390×844. Any page error fails the test.
@@ -909,6 +909,84 @@ const TAP = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.getBoun
   };
   return { split, what: e.textContent.trim().slice(0, 20) || e.getAttribute('aria-label'), w: l + r + 1, h: t + bo + 1, bw: Math.round(b.width), bh: Math.round(b.height), own, stop };
 });
+// ---------- the language switch (kit 1.5): the kit builds it, CA · ES · EN, 44 × 44 to tap, the app sets only its look ----------
+// Each button's tap area (the button and its ::after), as a rectangle on the screen.
+const LANG_HITS = () => [...document.querySelectorAll('.langs [data-lang]')].map((b) => {
+  const r = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'), bw = getComputedStyle(b);
+  const px = (v) => parseFloat(v) || 0;
+  const pad = { l: r.left + px(bw.borderLeftWidth), t: r.top + px(bw.borderTopWidth), r: r.right - px(bw.borderRightWidth), b: r.bottom - px(bw.borderBottomWidth) };
+  const hit = a.position === 'absolute' ? { l: pad.l + px(a.left), t: pad.t + px(a.top), r: pad.r - px(a.right), b: pad.b - px(a.bottom) } : { l: r.left, t: r.top, r: r.right, b: r.bottom };
+  const x = { l: Math.min(hit.l, r.left), t: Math.min(hit.t, r.top), r: Math.max(hit.r, r.right), b: Math.max(hit.b, r.bottom) };
+  const n = (v) => Math.round(v * 100) / 100;
+  return { lang: b.dataset.lang, w: n(x.r - x.l), h: n(x.b - x.t), box: [n(r.width), n(r.height)], ...x };
+});
+async function langSwitch(page, where) {
+  const s = await page.evaluate(() => {
+    const g = document.querySelector('.langs');
+    return {
+      order: [...g.querySelectorAll('button')].map((b) => b.dataset.lang),
+      attrs: [...g.querySelectorAll('button')].map((b) => [b.type, b.getAttribute('lang'), b.getAttribute('aria-label'), b.getAttribute('aria-pressed'), b.classList.contains('active')]),
+      group: [g.classList.contains('kit-langs'), g.getAttribute('role'), g.getAttribute('aria-label')],
+      widths: [...g.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().width)),
+    };
+  });
+  assert.deepEqual(s.order, ['ca', 'es', 'en'], `${where}: CA, ES, EN, whatever order app.js lists them in`);
+  const cur = await page.evaluate(() => document.documentElement.lang);
+  assert.deepEqual(s.attrs, [['button', 'ca', 'Català', String(cur === 'ca'), cur === 'ca'], ['button', 'es', 'Español', String(cur === 'es'), cur === 'es'], ['button', 'en', 'English', String(cur === 'en'), cur === 'en']], where);
+  assert.deepEqual(s.group.slice(0, 2), [true, 'group'], where);
+  assert.equal(s.group[2], { es: 'Idioma', ca: 'Idioma', en: 'Language' }[cur], `${where}: the group's label in the current language`);
+  assert.equal(new Set(s.widths).size, 1, `${where}: every button the same width (${s.widths})`);
+  const hits = await page.evaluate(LANG_HITS);
+  for (const h of hits) assert.ok(h.w >= 43.99 && h.h >= 43.99, `${where}: ${h.lang} takes a tap of ${h.w}×${h.h} (drawn ${h.box.join('×')})`);
+  for (let i = 1; i < hits.length; i++) assert.ok(hits[i].l >= hits[i - 1].r - 0.5, `${where}: the tap areas of ${hits[i - 1].lang} and ${hits[i].lang} overlap`);
+  // Every point of each tap area takes that button's tap (nothing in the top bar covers it).
+  const own = await page.evaluate((hs) => hs.every((h) => [0.05, 0.5, 0.95].every((fx) => [0.05, 0.5, 0.95].every((fy) => {
+    const e = document.elementFromPoint(h.l + (h.r - h.l) * fx, h.t + (h.b - h.t) * fy);
+    return e && e.closest('[data-lang]')?.dataset.lang === h.lang;
+  }))), hits);
+  assert.ok(own, `${where}: every point of each tap area is its own button's`);
+  // The top bar: nothing leaves the screen, nothing overlaps.
+  const bar = await page.evaluate(() => {
+    const W = innerWidth, els = ['.brand', '#muteBtn', '.langs'].map((q) => document.querySelector(q).getBoundingClientRect());
+    const cross = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    return { out: els.some((r) => r.left < -0.5 || r.right > W + 0.5), overlap: cross(els[1], els[2]) || cross(els[0], els[1]) || cross(els[0], els[2]), page: document.documentElement.scrollWidth - W };
+  });
+  assert.deepEqual(bar, { out: false, overlap: false, page: 0 }, `${where}: the top bar fits`);
+}
+for (const [width, height, text, dark] of [[360, 640, 100, false], [360, 640, 130, true], [390, 844, 100, true], [390, 844, 160, false]]) {
+  await test('language switch (kit 1.5): CA · ES · EN, the same width, 44 × 44 to tap with no overlap, the top bar fits', { width, height, text, dark }, async (page) => {
+    await hub(page);
+    await langSwitch(page, 'Spanish');
+    await page.locator('.langs [data-lang=en]').click();
+    await langSwitch(page, 'English');
+  });
+}
+await test('language switch (kit 1.5): --kit-langs-gap above 0 draws separate buttons, still 44 × 44 with no overlap', { width: 360, height: 640, text: 130 }, async (page) => {
+  await page.route(/style\.css$/, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, body: `${await res.text()}\n.langs { --kit-langs-gap: 6px; --kit-langs-radius: 12px; }` }); });
+  await hub(page);
+  await langSwitch(page, 'apart');
+  const look = await page.evaluate(() => ({ joined: document.querySelector('.langs').classList.contains('kit-langs-joined'), border: getComputedStyle(document.querySelector('.langs [data-lang=ca]')).borderTopWidth, group: getComputedStyle(document.querySelector('.langs')).borderTopWidth }));
+  assert.deepEqual(look, { joined: false, border: '2px', group: '0px' }, 'each button has its own outline, the group none');
+});
+await test('language switch (kit 1.5): a joined pill by default: the outline is the group\'s, the buttons inside are flat', { width: 360, height: 640 }, async (page) => {
+  await hub(page);
+  const look = await page.evaluate(() => ({ joined: document.querySelector('.langs').classList.contains('kit-langs-joined'), border: getComputedStyle(document.querySelector('.langs [data-lang=es]')).borderTopWidth, group: getComputedStyle(document.querySelector('.langs')).borderTopWidth, h: document.querySelector('.langs').getBoundingClientRect().height }));
+  assert.deepEqual(look, { joined: true, border: '0px', group: '2px', h: 44 });
+});
+// The first open (kit 1.5): the phone's languages in order; the first that is CA, ES or EN wins; none: English, never the app's default.
+for (const [phone, want, home] of [[['fr-FR'], 'en', 'Home'], [['fr', 'es-MX'], 'es', 'Inicio'], [['de-DE', 'ca-ES', 'es-ES'], 'ca', 'Inici'], [['en-GB', 'ca'], 'en', 'Home']]) {
+  await test(`languages (kit 1.5): a first open on a phone set to ${phone.join(', ')} shows ${want.toUpperCase()}`, { width: 360, height: 640 }, async (page) => {
+    await page.addInitScript((l) => { Object.defineProperty(Navigator.prototype, 'languages', { get: () => l }); Object.defineProperty(Navigator.prototype, 'language', { get: () => l[0] }); }, phone);
+    await hub(page);
+    assert.equal(await page.evaluate(() => document.documentElement.lang), want);
+    assert.equal((await page.locator('.nav a').first().innerText()).trim().split('\n').pop(), home);
+    assert.equal(await page.locator(`.langs [data-lang=${want}]`).getAttribute('aria-pressed'), 'true');
+    await page.reload(); // the same after a reload
+    await page.locator('.hero').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.lang), want);
+  });
+}
+
 for (const [width, height, dark] of [[360, 640, false], [390, 844, true], [640, 360, false]]) {
   await test('footer (1.3.2): its links, More and the install button take a tap of about 44 px, without moving anything or covering each other', { width, height, dark }, async (page) => {
     await hub(page);

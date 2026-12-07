@@ -24,7 +24,7 @@ window.App = (() => {
     updated: { es: '¡Nueva versión {v}! Mira las novedades.', ca: 'Versió nova {v}! Mira les novetats.', en: 'New version {v}! Have a look at what’s new.' },
   };
 
-  // ---------- storage and languages (the kit: one prefix, the saved choice or the phone's language) ----------
+  // ---------- storage and languages (the kit: one prefix; the saved choice, else the phone's languages, else English) ----------
   const store = Kit.store(STORE);
   const L = Kit.i18n({ langs: LANGS, store, strings: T });
   const t = L.t;
@@ -139,8 +139,7 @@ window.App = (() => {
     b.setAttribute('aria-label', t('mute'));
     b.setAttribute('aria-pressed', m ? 'false' : 'true'); // the button says "Sound": pressed while the sound is on
   }
-  const langs = document.querySelector('.langs');
-  L.switcher(langs);
+  L.switcher(document.querySelector('.langs')); // the kit builds the switch: CA · ES · EN, its size and tap areas
   L.onChange(() => { renderMute(); route(); }); // the footer redraws itself on a language change
   window.addEventListener('hashchange', route);
 

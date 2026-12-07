@@ -23,7 +23,7 @@ No emoji in headings, no badges. Plain words, short sentences.
 
 ## 2. Browser-facing conventions
 All in `index.html`, the manifest and `icons/`. `scripts/validate.mjs` checks each one.
-- `<html lang>`: the default language. `viewport` with `viewport-fit=cover`, so the safe areas work.
+- `<html lang>`: the content's source language (`app.json` `lang`): what the page says before the script runs; `Kit.i18n` then sets it to the player's language. `viewport` with `viewport-fit=cover`, so the safe areas work.
 - `<title>`: `Name · Mascot` when the mascot has a name (`Padel Score · Bolo`). A title without the mascot on purpose goes in `app.json` `title` (the audit accepts it then).
 - `<meta name="description">`: one sentence in the default language, the same as the manifest's description.
 - Favicon: `icons/icon.svg` with the mascot's head, `<link rel="icon" href="icons/icon.svg" type="image/svg+xml">`, plus a PNG fallback
@@ -65,7 +65,18 @@ Object.assign(App.T, { tabLab: { es: 'Laboratorio', ca: 'Laboratori', en: 'Lab' 
 What every app has:
 - **The kit does the shared parts** (`Kit.i18n`, `Kit.footer`, `Kit.install`, `Kit.news`, `Kit.update`, `Kit.backup`, `Kit.season`, `Kit.secrets`:
   [KIT.md](KIT.md)); `app.js` keeps the app's own (routes, data, the mascot's lines) and wraps the kit where features call it (`App.busy`).
-- **Languages:** ES, CA, EN. The saved choice, else the phone's language, else ES. `App.t('key')` or `App.t({ es, ca, en })`, with `{x}` placeholders.
+- **Languages:** ES, CA, EN. `App.t('key')` or `App.t({ es, ca, en })`, with `{x}` placeholders; a string missing in a language shows its ES.
+  **The first open, the same in every app (kit 1.5):** the saved choice wins; otherwise the phone's preferred languages, in order, and the
+  first that is Catalan, Spanish or English (any region: `es-MX`, `es-419` and `es-ES` are all Spanish) wins; when none is, **English**.
+  The app's own default never decides it: no `fallback` passed to `Kit.i18n` (the audit's `lang-detect` check). An app without one of
+  the three skips it on the phone's list, and ends in English if it has it, else its first language.
+- **One language switch, the kit's (kit 1.5):** in the top bar, an empty element (`<div class="langs kit-langs"></div>`) that
+  `L.switcher(el)` fills. Always **CA · ES · EN** in that order (only the app's languages), every button the same width, 40 px tall and
+  at least 44 wide, each taking a tap of 44 × 44 that never overlaps the next, labelled with the language's own name (Català, Español,
+  English). The kit owns its markup, order and size; **the app owns only its look**, through the `--kit-langs-*` tokens (joined pill or
+  separate buttons, radius, outline, colours, shadow, font: [KIT.md](KIT.md#i18njs)), and may place the group (`margin`, `order`). No
+  `data-lang` buttons of the app's own, no rule of its own on the buttons, their `::after` or the group's shape (`validate.mjs` and the
+  audit's `lang-switch` check). Nothing else goes inside it: the mute button sits beside it.
 - **The mascot talks:** `App.say('key', vars)` picks a random line from `data/lines.json` (never the same twice in a row), shows it in the hub's
   bubble or in a toast with the mascot's head, and speaks it unless muted.
 - **Sound:** the mascot's own jingle and the shared palette (`Kit.sound`, `app.json` `sound`), Web Audio with no files, at moments only
@@ -209,7 +220,8 @@ Very small screens may be compromised; there is one clear floor instead.
 - **Tap targets: about 44 × 44 px.** Every button and link a player taps takes a tap of at least 44 × 44 CSS px (40 is the audit's
   floor), even when it is drawn smaller: grow the hit area without moving anything (padding with an equal negative margin, or an
   invisible `::after` with a negative `inset` on a `position: relative` control), and never so far that it covers a neighbour's tap.
-  Links inside a sentence are exempt. The kit's footer, More, install button and sheet close button do this by themselves (kit 1.3.2).
+  Links inside a sentence are exempt. The kit's footer, More, install button and sheet close button do this by themselves (kit 1.3.2),
+  and so does the language switch (kit 1.5).
   The audit's `tap-size` check measures it in Chrome at the floor.
 
 After any UI change, look at it at 360 × 640 and 390 × 844, light and dark.
@@ -289,7 +301,7 @@ checks the file and every place below, `--write` rewrites those places (only the
 | `short` | no | the name under the icon on a phone: one short word that fits a launcher's line (section 8). Default `name`, when it fits | manifest `short_name`, `apple-mobile-web-app-title` |
 | `pitch` | yes | one line in English | README, `og:description`, the shelf's default blurb, `og.png` |
 | `description` | yes | one sentence in the default language | `<meta name="description">`, manifest `description` |
-| `langs`, `lang` | yes | the languages in the app's order, and the default | `<html lang>`, manifest `lang`, README `▶ Play` line |
+| `langs`, `lang` | yes | the languages the app has (the switch always shows them as CA · ES · EN), and the source language of its content: `<html lang>` before the script runs. Neither decides the first open: the phone does, else English (section 4) | `<html lang>`, manifest `lang`, README `▶ Play` line |
 | `colors` | yes | `light`, `dark` (theme-color); `theme` (manifest); `background` (default `light`); `og`, `ogInk` (link preview, default `theme`, white); `icon` (the flat colour of the icon tile, default `theme`); `ink` (the mascot's outline colour: the icon's thicker outline). `#rrggbb` | head, manifest, `og.mjs`, `make-icons.mjs` |
 | `url`, `repo` | yes | the live URL (ending in `/`), the GitHub repo | `og:url`, `og:image`, README |
 | `prefix` | no | the `localStorage` prefix. Default `id`; an older app keeps its own | `const STORE`, the kit, the backup |

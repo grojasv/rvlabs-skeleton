@@ -1,3 +1,4 @@
+| `tools/langs.mjs` | The language rule as a check (1.5): no language buttons or switch styles of the app's own, no `fallback`. Used by `validate.mjs` and the audit. |
 # The RV Labs kit
 
 `kit/` holds the parts every RV Labs app shares, as small plain scripts: no build, no dependencies, one global `Kit`.
@@ -23,18 +24,19 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 | `intro.js` | The mascot intro: decided in `<head>` before the first paint, played later. |
 | `update.js` | Registers the service worker; checks on return; reloads once when a new version takes over, never while busy. |
 | `install.js` | The install button, and the iPhone or browser-menu steps where the browser cannot prompt. |
-| `i18n.js` | ES/CA/EN: the saved choice, else the phone's language, else the app's default; the switch; `<html lang>`. |
+| `i18n.js` | ES/CA/EN: the saved choice, else the phone's languages in order, else English; the language switch (built by the kit); `<html lang>`. |
 | `news.js` | What's new for players (with the unseen dot) as a page or a sheet, and `CHANGELOG.md` rendered in the app. |
 | `footer.js` | The quiet footer line (version, What's new, More, RV Labs) with the install button, and the More sheet (`Kit.more`). |
 | `backup.js` | Export the player's data to a file (share sheet or download) and import it back, with checks and a confirmation. |
 | `season.js` | Seasonal costumes on the mascot: Santa hat, party hat, rose, witch hat, sunglasses. |
 | `secrets.js` | Five quick taps on the mascot; the Konami code or a long press on the version starts the party. |
-| `kit.css` | The styles of all of the above, and `--kit-rim` (1.4): the mascot's thin warm rim for a dark background. |
+| `kit.css` | The styles of all of the above, `--kit-rim` (1.4): the mascot's thin warm rim for a dark background, and the language switch (`.kit-langs`, 1.5). |
 | `VERSION`, `MANIFEST.json` | The kit's version and a SHA-256 for every file. |
 | `tools/check.mjs` | Checks that `kit/` is an untouched copy (the app's CI runs it). |
 | `tools/app-json.mjs` | Checks `app.json` and every place that repeats it; `--write` rewrites those places. |
 | `tools/costumes.mjs` | A contact sheet of the mascot in every costume and pose, light and dark, to tune the costume anchors. |
 | `tools/icons.mjs` | The app's icons and its portrait (1.4), drawn from the mascot the same way in every app: `npm run icons`. |
+| `tools/langs.mjs` | The language rule as a check (1.5): no language buttons or switch styles of the app's own, no `fallback`. Used by `validate.mjs` and the audit. |
 
 | `speech.js` | The voice: a recorded clip when the line has one, else the phone's best voice; a voice picker for More. Works alone. |
 | `tools/speech.mjs` | Records the app's lines with an open-source voice (Piper) into `speech/`; `--check` is part of `npm test`. |
@@ -131,7 +133,51 @@ Also `can()`, `prompt()`, `standalone()`, `isIOS()`, `help()`, `onChange(fn)`. S
 const L = Kit.i18n({ langs: ['es', 'ca', 'en'], store, strings: T });   // T: the app's { key: { es, ca, en } }
 L.t('hello', { name }); L.set('ca'); L.onChange((lang) => render()); L.switcher(document.querySelector('.langs')); L.lang;
 ```
-`switcher` wires buttons with `data-lang` (or makes them), with `aria-pressed` and the class `active`. The choice is saved under `lang`.
+The choice is saved under `lang`. Creating it sets `<html lang>` to the language it picked.
+
+**The first open** (1.5): the saved choice wins. Otherwise the phone's preferred languages (`navigator.languages`, else
+`navigator.language`) are walked in order, and the first whose primary tag is `ca`, `es` or `en` wins (any region: `es-MX` and
+`es-419` are Spanish, `en-GB` is English). When none is, **English**, never the app's own default: a French phone opens in English, a
+French phone with Spanish second opens in Spanish. An app without one of the three skips it and goes on down the phone's list; with
+none left, English, else its first language. `Kit.i18n.pick(saved, phone, langs)` is the rule, pure, for tests. The `fallback` option
+(the app's default, before 1.5) is ignored, and the audit's `lang-detect` check fails an app that still passes it. Two things stay
+apart from this: a **string** missing in the current language falls back to ES (the source language), then EN, then CA; and app.json
+`lang` is still the language of `<html lang>` in the page before the script runs (and of the manifest).
+
+**The switch** (1.5): `L.switcher(el)` builds the buttons itself, replacing whatever is inside `el`, so leave it empty:
+`<div class="langs kit-langs"></div>` (the class `kit-langs` in the markup keeps its place in the top bar before the script runs;
+`langs` is the skeleton's own name for it, any name works). Always **CA · ES · EN**, whatever order `langs` has, and only the app's
+languages. Each is `<button type="button" data-lang="ca" lang="ca" aria-label="Català" aria-pressed="…">CA</button>` (the class
+`active` too, on the current one); the group gets the class `kit-langs`, `role="group"` and the label `langsLabel` (Idioma,
+Language) in the current language. Never put anything else in it (a mute button goes beside it, not inside).
+
+`kit/kit.css` owns its shape: one row, every button the same width, **40 px tall and at least 44 px wide**, each taking a tap of
+**44 × 44** (an invisible `::after` that grows only up and down, so the tap areas never overlap), a focus ring, the current one in the
+pressed colours. It fits a top bar at 360 px next to a brand and a mute button, at 130 % text too. Its size is not a token: it is the
+same in every app. The app sets only its look, with these custom properties (on `:root` or on the group), each with a default:
+
+| Token | Default | What it is |
+|---|---|---|
+| `--kit-langs-gap` | `0px` | `0`: one joined pill (the outline, background and shadow are the group's; the end buttons follow its corners). More than 0: separate buttons, that far apart, each with its own outline and shadow. |
+| `--kit-langs-radius` | `999px` | The corners (of the pill, or of each button). A length. |
+| `--kit-langs-edge` | `--kit-edge`, `--edge`, `currentColor` | The outline's colour. |
+| `--kit-langs-edge-width` | `2px` | The outline's width (`0px`: none). |
+| `--kit-langs-bg` | `--kit-card`, `--card`, `Canvas` | A button at rest. |
+| `--kit-langs-ink` | `--kit-ink`, `--ink`, `CanvasText` | Its letters. |
+| `--kit-langs-on-bg` | `--kit-accent`, `--brand`, `#0000a8` | The current language's background. |
+| `--kit-langs-on-ink` | `--kit-on-accent`, `--on-brand`, `#fff` | Its letters. |
+| `--kit-langs-shadow` | `none` | A `box-shadow` (the pill's, or each button's). |
+| `--kit-langs-font` | `inherit` | The font family. |
+| `--kit-langs-weight` | `800` | The font weight. |
+| `--kit-langs-size` | `0.78rem` | The font size (keep it in rem: it follows the phone's text size, and the box stays 40 × 44). |
+| `--kit-langs-tracking` | `normal` | Letter spacing. |
+| `--kit-langs-ring` | `currentColor` | The keyboard focus ring. |
+
+The skeleton's whole switch style: `.langs { --kit-langs-shadow: 2px 2px 0 var(--edge); --kit-langs-on-bg: var(--cyan); --kit-langs-on-ink: #14124a; }`.
+The app may place the group (`margin`, `order`, `flex`, `align-self`), and nothing more: no rule of its own on the buttons, their
+`::after`, or the group's display, border, background, padding or overflow. The kit's selectors are a little heavier than `.langs button`
+so an old rule cannot reshape it, and `kit/tools/langs.mjs` (the skeleton's `validate.mjs` and the audit's `lang-switch` check) fails an
+app that writes `data-lang` buttons or styles the switch itself.
 
 ### news.js
 ```js
@@ -783,6 +829,21 @@ whose tap area already reaches the links and buttons around it (two lines of lin
 more room, and the footer is the kit's; the result says how many.
 `--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
 making the control look different unless you mean to.
+
+## Upgrading from 1.4.0 to 1.5.0
+
+One language rule and one language switch for every app (decided 2026-12-07). **Installed by itself, and it changes what players see:**
+the first open follows the phone (a French phone now opens in English, not in the app's default), and `L.switcher` now builds the
+buttons itself in the order CA · ES · EN, replacing what is inside the element. Until an app does the steps below, its old `.langs`
+CSS fights the kit's, and a switch whose element holds anything else (laboratorio-mellis's mute button) loses it.
+
+| # | Where | What 1.5.0 changes | What an app does |
+|---|---|---|---|
+| 1 | i18n.js | `L.switcher(el)` builds the buttons (CA · ES · EN; `data-lang`, `lang`, the language's own name as `aria-label`, `aria-pressed`, `active`), and puts `kit-langs`, `role="group"` and a label in the current language on `el`. | In `index.html`: the language element becomes empty, `<div class="langs kit-langs"></div>` (drop its `role`, `aria-label` and the `<button data-lang>`s). In the scripts: delete any code that writes `data-lang` buttons (economics-game's `langSwitch` innerHTML and `LANG_LABEL`; laboratorio-mellis's flags in `mountControls`, and move its mute button out of the element given to `switcher`), and call `L.switcher(el)` on the empty element. Update tests that expect the old order or labels. |
+| 2 | kit.css | `.kit-langs`: the shape and the size (40 × 44, 44 × 44 taps), and the `--kit-langs-*` tokens. | In the stylesheet: delete every rule for the switch's buttons (`.langs button`, `.langs button.active`, `[aria-pressed]`, `:first-child`, `::after` hit areas, `:active`, the narrow-screen `padding`) and the group's display, border, background, shadow, padding, gap and overflow; take the selector out of shared lists (`.langs button, .icon-btn { transition }`). Keep placement (`margin-left: auto`, `flex: none`, `order`). Then set the tokens that give back its look (the table under i18n.js), e.g. a joined pill: `.langs { --kit-langs-on-bg: var(--mint); --kit-langs-shadow: 2px 2px 0 var(--edge); }`; separate buttons: `--kit-langs-gap: 6px; --kit-langs-radius: 14px`. Look at it at 360×640 and 390×844, light and dark, and at 130 % text. |
+| 3 | i18n.js | The first open: the phone's languages in order, the first that is CA, ES or EN, else English. `fallback` is ignored. | Remove `fallback` from `Kit.i18n({ … })` (school-menu). A browser test that opened with `locale: 'es-ES'` still gets Spanish; one that relied on another locale falling back to the app's default now gets English. |
+| — | tools/langs.mjs (new) | The checker. | Optional, recommended: in `scripts/validate.mjs`, `import { langProblems } from '../kit/tools/langs.mjs'` and fail on what it returns (the skeleton's is the model). |
+| — | scripts/audit.mjs | New checks `lang-switch` and `lang-detect` (behaviour). `languages` also counts `L.switcher(`. | Both pass once steps 1 to 3 are done. |
 
 ## Upgrading from 1.3.2 to 1.4.0
 

@@ -12,6 +12,7 @@ import { join, basename } from 'node:path';
 import { verify as verifyKit, manifest as kitManifest, KIT_DIR } from '../kit/tools/check.mjs';
 import { load as loadAppJson, problems as appJsonProblems, compare as appJsonCompare, labelWidth, LABEL_MAX } from '../kit/tools/app-json.mjs';
 import { checkIcons } from '../kit/tools/icons.mjs';
+import { switchProblems, detectProblems } from '../kit/tools/langs.mjs';
 import { createRequire } from 'node:module';
 const KitSound = createRequire(import.meta.url)('../kit/sound.js');
 
@@ -383,8 +384,20 @@ check('storage-prefix', 'behaviour', `everything in localStorage under one prefi
 });
 check('languages', 'behaviour', 'ES, CA and EN with a switch', () => {
   const langs = /\[\s*'es',\s*'ca',\s*'en'\s*\]|\[\s*'ca',\s*'es',\s*'en'\s*\]/.test(code);
-  const ui = /data-lang=|langSwitch|lang-switch/.test(html + code);
+  const ui = /data-lang=|langSwitch|lang-switch|\.switcher\(/.test(html + code);
   return langs && ui ? PASS('three languages and a switch') : FAIL(`${langs ? '' : 'not all three languages '}${ui ? '' : 'no language switch'}`.trim());
+});
+// Kit 1.5: one language switch, the kit's (L.switcher: CA · ES · EN, 44 × 44 taps); the app sets only the --kit-langs-* tokens.
+// Every page, script and stylesheet of the app's own, in any folder (a hub's games too), but never kit/.
+check('lang-switch', 'behaviour', 'the language switch is the kit\'s (L.switcher, CA · ES · EN), the app sets only its look (--kit-langs-*)', () => {
+  const bad = switchProblems({ html: ownPages, js: ownCode, css: allCss });
+  if (bad.length) return FAIL(bad.join('; '));
+  return /\.switcher\(/.test(ownCode) ? PASS('L.switcher, no buttons or switch styles of its own') : FAIL('no L.switcher(el): the kit builds the language switch');
+});
+check('lang-detect', 'behaviour', 'the first open follows the phone\'s languages, else English (no fallback of the app\'s own)', () => {
+  if (!/Kit\s*\??\.\s*i18n\(/.test(ownCode)) return FAIL('no Kit.i18n: the first open does not follow the kit\'s rule');
+  const bad = detectProblems({ js: ownCode });
+  return bad.length ? FAIL(bad.join('; ')) : PASS('Kit.i18n with no fallback');
 });
 check('mute', 'behaviour', 'one mute for sound and voice', () => {
   const src = kitCode;

@@ -2,7 +2,7 @@
 // Pure files are UMD (like mix.js and mascot.js), so Node can require them as they are.
 // Every rule change in a pure file gets a test here.
 import { createRequire } from 'node:module';
-import { readFileSync, writeFileSync, mkdtempSync, cpSync, rmSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, cpSync, rmSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -21,6 +21,7 @@ const I18n = require(join(root, 'kit/i18n.js'));
 const Sound = require(join(root, 'kit/sound.js'));
 const Share = require(join(root, 'kit/share.js'));
 const Footer = require(join(root, 'kit/footer.js'));
+const { langProblems } = await import('../kit/tools/langs.mjs');
 const { inspect, release, bump } = await import('../kit/tools/release.mjs');
 // The skeleton's own tools (the audit, the kit update, docs/KIT.md) are not in an app made by new-app.mjs: their tests run here only.
 const SKELETON = existsSync(join(root, 'scripts/kit-update.mjs')) && existsSync(join(root, 'scripts/audit.mjs')) && existsSync(join(root, 'docs/KIT.md'));
@@ -277,6 +278,29 @@ test('audit (1.3.1): a share card is found in any folder of the app, as Kit.shar
   const muted = audit((tmp) => writeFileSync(join(tmp, 'app.js'), "Kit.sound.start({ muted: () => muted }); Kit.sound.play('jingle');"));
   assert.equal(muted.byId.mute.status, 'PASS');
 });
+test('audit (kit 1.5): the language switch is the kit\'s and the first open follows the phone', () => {
+  const ok = audit(() => {});
+  assert.equal(ok.byId['lang-switch'].status, 'PASS', ok.byId['lang-switch'].reason);
+  assert.equal(ok.byId['lang-detect'].status, 'PASS', ok.byId['lang-detect'].reason);
+  const edit = (tmp, f, fn) => writeFileSync(join(tmp, f), fn(readFileSync(join(tmp, f), 'utf8')));
+  const buttons = audit((tmp) => edit(tmp, 'index.html', (h) => h.replace('<div class="langs kit-langs"></div>', '<div class="langs"><button data-lang="es">ES</button></div>')));
+  assert.equal(buttons.byId['lang-switch'].status, 'FAIL');
+  assert.match(buttons.byId['lang-switch'].reason, /its own language buttons/);
+  const written = audit((tmp) => edit(tmp, 'app.js', (j) => `${j}\nel.innerHTML = LANGS.map((l) => \`<button type="button" data-lang="\${l}">\${l}</button>\`).join('');`));
+  assert.match(written.byId['lang-switch'].reason, /its own language buttons/, 'buttons written by a script count too');
+  for (const css of ['.langs button { min-height: 36px; }', '.top .langs button::after { content: ""; inset: -6px; }', '.langs { overflow: hidden; border: 1px solid; }', '@media (max-width: 380px) { .langs [data-lang] { padding: 0 4px; } }']) {
+    const styled = audit((tmp) => edit(tmp, 'style.css', (c) => `${c}\n${css}\n`));
+    assert.equal(styled.byId['lang-switch'].status, 'FAIL', css);
+    assert.match(styled.byId['lang-switch'].reason, /styles the language switch itself/, css);
+  }
+  for (const css of ['.langs { --kit-langs-gap: 6px; margin-left: auto; }', '.top .langs { order: 3; flex: none; }']) {
+    const tokens = audit((tmp) => edit(tmp, 'style.css', (c) => `${c}\n${css}\n`));
+    assert.equal(tokens.byId['lang-switch'].status, 'PASS', `${css}: tokens and placement are the app's`);
+  }
+  const fb = audit((tmp) => edit(tmp, 'app.js', (j) => j.replace('Kit.i18n({ langs: LANGS, store,', "Kit.i18n({ langs: LANGS, fallback: 'ca', store,")));
+  assert.equal(fb.byId['lang-detect'].status, 'FAIL');
+  assert.match(fb.byId['lang-detect'].reason, /fallback/);
+});
 test('audit: the exit code ignores accepted checks', () => {
   // The skeleton's own files fail only checks this copy cannot pass (kit, docs, CI): accept them all and the audit exits 0.
   const first = audit(() => {});
@@ -292,11 +316,37 @@ test('news: a first visit counts everything as seen, a returning player gets the
   assert.equal(News.firstSeen(items, 1, true), 1, 'a saved value stays');
   assert.equal(News.md('## [1.0.0] - x\n- **Bold** and `code` [link](https://a.b)\n\ntext <b>'), '<h3>[1.0.0] - x</h3><ul><li><b>Bold</b> and <code>code</code> link</li></ul><p>text &lt;b&gt;</p>');
 });
-test('i18n: the saved choice, else the phone, else the default', () => {
-  assert.equal(I18n.pick('ca', ['en-GB'], ['es', 'ca', 'en'], 'es'), 'ca');
-  assert.equal(I18n.pick(null, ['fr-FR', 'en-US'], ['es', 'ca', 'en'], 'es'), 'en', 'any of the phone\'s languages');
-  assert.equal(I18n.pick('de', ['fr'], ['ca', 'es', 'en'], 'ca'), 'ca');
-  assert.equal(I18n.pick('"es"', [], ['es'], 'es'), 'es');
+test('i18n (1.5): the saved choice, else the phone\'s languages in order (CA, ES or EN, any region), else English', () => {
+  const ALL = ['es', 'ca', 'en'];
+  assert.equal(I18n.pick(null, ['fr-FR', 'es-ES'], ALL), 'es', 'French first, Spanish second: Spanish');
+  assert.equal(I18n.pick(null, ['fr-FR'], ALL), 'en', 'French only: English, never the app\'s own default');
+  assert.equal(I18n.pick(null, ['fr-FR'], ['ca', 'es', 'en']), 'en', 'an app listing Catalan first still opens in English');
+  assert.equal(I18n.pick(null, ['ca-ES'], ALL), 'ca');
+  assert.equal(I18n.pick(null, ['es-MX'], ALL), 'es');
+  assert.equal(I18n.pick(null, ['es-419', 'en'], ALL), 'es');
+  assert.equal(I18n.pick(null, ['en-GB', 'ca'], ALL), 'en', 'English first, Catalan second: English');
+  assert.equal(I18n.pick(null, ['EN_us'], ALL), 'en', 'any case, underscore');
+  assert.equal(I18n.pick('ca', ['en-GB'], ALL), 'ca', 'the saved choice wins');
+  assert.equal(I18n.pick('es', ['fr'], ['ca', 'es', 'en']), 'es');
+  assert.equal(I18n.pick('de', ['fr'], ALL), 'en', 'a saved language the app does not have does not count');
+  assert.equal(I18n.pick(null, [], ALL), 'en', 'no phone languages: English');
+  assert.equal(I18n.pick(null, ['cat', 'esperanto'], ALL), 'en', 'only primary tags count: cat and esperanto are neither');
+  // An app without one of the three: the phone's next language it has, else English, else its first language.
+  assert.equal(I18n.pick(null, ['es-ES', 'ca'], ['ca', 'en']), 'ca');
+  assert.equal(I18n.pick(null, ['es-ES'], ['ca', 'en']), 'en');
+  assert.equal(I18n.pick(null, ['fr'], ['ca', 'es']), 'ca');
+  assert.equal(I18n.pick('"es"', [], ['es']), 'es');
+  assert.deepEqual(I18n.ORDER, ['ca', 'es', 'en']);
+});
+test('i18n (1.5): a missing string falls back to ES, the source language, whatever the phone said', () => {
+  const mem = {};
+  const L = I18n({ langs: ['ca', 'es', 'en'], store: { get: (k) => mem[k], set: (k, v) => { mem[k] = v; } }, strings: { a: { es: 'hola {x}', ca: 'hola {x}!' }, b: { ca: 'només' } } });
+  L.set('en');
+  assert.equal(L.t({ es: 'sí', ca: 'sí!' }), 'sí', 'no EN: ES, not CA');
+  assert.equal(L.t('a', { x: 'Pip' }), 'hola Pip');
+  assert.equal(L.t('b'), 'només', 'only CA: CA');
+  assert.equal(L.t('nope'), 'nope');
+  assert.equal(mem.lang, 'en');
 });
 
 // ---------- kit 1.3: the sound identity (kit/sound.js) ----------
@@ -618,6 +668,18 @@ test('new-app (1.3.2): a new app starts with the Sound button the right way roun
     assert.match(app, /setAttribute\('aria-pressed', m \? 'false' : 'true'\)/, 'renderMute: "Sound" is pressed while the sound is on');
     assert.match(tb, /link\[rel="stylesheet"\]'\)\]\.some\(\(l\) => !l\.sheet\)/, 'the first-frame probe skips frames before the stylesheets loaded');
     assert.match(tb, /'aria-pressed'\), 'false', 'muted: "Sound" is not pressed'/, 'and the test that says so');
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+});
+test('new-app (kit 1.5): a new app starts with the kit\'s language switch and the kit\'s first-open rule', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-newapp-'));
+  try {
+    cpSync(root, tmp, { recursive: true, filter: (src) => !/[/\\](\.git|node_modules|speech)([/\\]|$)/.test(src.slice(root.length)) });
+    execFileSync(process.execPath, [join(tmp, 'scripts/new-app.mjs'), '--id', 'star-cards', '--name', 'Star Cards', '--mascot', 'Nova', '--short', 'Stars'], { cwd: tmp, stdio: 'ignore' });
+    const own = (ext) => readdirSync(tmp).filter((f) => f.endsWith(ext) && f !== 'sw.js').map((f) => readFileSync(join(tmp, f), 'utf8')).join('\n');
+    const html = readFileSync(join(tmp, 'index.html'), 'utf8');
+    assert.match(html, /<div class="langs kit-langs"><\/div>/, 'an empty container: the kit builds the buttons');
+    assert.deepEqual(langProblems({ html, js: own('.js'), css: own('.css') }), []);
+    assert.match(readFileSync(join(tmp, 'scripts/validate.mjs'), 'utf8'), /langProblems/, 'its npm test keeps checking it');
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
 

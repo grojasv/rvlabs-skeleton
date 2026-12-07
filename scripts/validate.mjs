@@ -5,10 +5,12 @@
 // - one version in app.js, CHANGELOG.md and the service worker's cache name; one id for storage, intro and cache
 // - every file in the service worker's SHELL exists, and every file index.html loads is in SHELL
 // - index.html has the tags in docs/CONVENTIONS.md, icons/og.png is 1200 × 630, and the icons are the ones kit/tools/icons.mjs makes
+// - the language switch is the kit's (no data-lang buttons or .langs styles of the app's own) and the first open follows the phone (kit 1.5)
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkIcons } from '../kit/tools/icons.mjs';
+import { langProblems } from '../kit/tools/langs.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
@@ -115,7 +117,7 @@ for (const f of dataFiles) if (!shell.includes(`data/${f}`)) err(`data/${f} is n
 // ---------- index.html: browser-facing conventions ----------
 const tag = (re, what) => { const m = html.match(re); if (!m) err(`index.html: no ${what}`); return m?.[1]; };
 if (/(?:src|href)="\//.test(html)) err('index.html: an absolute path (/…): use relative paths, the app lives under /<repo>/');
-tag(/<html lang="(es|ca|en)"/, '<html lang> set to the default language');
+tag(/<html lang="(es|ca|en)"/, '<html lang> set to the source language (app.json lang)');
 tag(/name="viewport" content="[^"]*viewport-fit=cover/, 'viewport with viewport-fit=cover (safe areas)');
 const title = tag(/<title>([^<]+)<\/title>/, '<title>');
 if (title && !/^.+ · .+$/.test(title)) err(`index.html: <title> must be "Name · Mascot", is "${title}"`);
@@ -139,6 +141,10 @@ tag(/<meta name="twitter:card" content="(summary_large_image)">/, 'twitter:card 
 const png = (f) => { const b = readFileSync(join(root, f)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 if (!existsSync(join(root, 'icons/og.png'))) err('icons/og.png is missing: npm run og');
 else if (png('icons/og.png').join('x') !== '1200x630') err(`icons/og.png is ${png('icons/og.png').join('x')}, not 1200x630`);
+
+// ---------- the language switch and the first open (kit 1.5, docs/CONVENTIONS.md § 4): the kit's, the app sets only tokens ----------
+const ownOf = (ext) => readdirSync(root).filter((x) => x.endsWith(ext) && x !== 'sw.js').map(read).join('\n');
+for (const m of langProblems({ html, js: ownOf('.js'), css: ownOf('.css') })) err(`language switch: ${m}`);
 
 // ---------- manifest ----------
 const manifest = json('manifest.webmanifest');
