@@ -5,7 +5,7 @@
   "short": "Skeleton",
   "pitch": "The starting point for every RV Labs app, hosted by Pip, a lab flask with a face.",
   "description": "Pip, el matraz de RV Labs, te enseña cómo se monta una app del laboratorio: mezcla elementos y descubre qué sale.",
-  "langs": ["es", "ca", "en"],
+  "langs": ["ca", "es", "en"],
   "lang": "es",
   "colors": { "light": "#eef3ff", "dark": "#0b0b3d", "theme": "#0000a8", "og": "#0000a8", "ogInk": "#fefe54", "icon": "#0000a8", "ink": "#14124a" },
   "subdomain": "skeleton",
