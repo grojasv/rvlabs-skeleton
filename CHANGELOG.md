@@ -2,6 +2,16 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.7.0] - 2026-12-07
+### Added
+- **Kit 1.5.0** (`docs/KIT.md`, "Upgrading from 1.4.0 to 1.5.0", with one checklist for an app): one language rule, one language switch and one speech bubble for every app, decided on 2026-12-07 (`docs/CONVENTIONS.md` § 4).
+- The first open follows the phone: its preferred languages in order, the first that is CA, ES or EN (any region), else English; the app's own `fallback` is ignored. A missing string still falls back to ES.
+- The language switch is the kit's: `L.switcher(el)` builds CA · ES · EN in an empty element, 40 × 44 with taps of 44 × 44; the app sets only its look with the `--kit-langs-*` tokens.
+- The speech bubble is the kit's: `.kit-bubble` with `data-tail="left|right|top|bottom|none"` draws the outline and a tail joined to it with no seam (1 to 4 px outlines, 6 to 22 px corners), at `--kit-tail-at` from the start of its side, never at 50 %, so it stays by the mouth however many lines the text takes; the pop grows out of the tail and is skipped with reduced motion; the app sets its look with the `--kit-bubble-*` tokens (the shadow as `drop-shadow()`). No hairline between a hard shadow and the rounded corners; a see-through fill is laid over `Canvas` so the bubble stays solid.
+- This app: Pip's bubble is the kit's, and its tail points at his mouth with one line or three, bare or in a seasonal hat (the hero is a grid measured from his feet).
+- Checks: `kit/tools/langs.mjs` and `kit/tools/bubble.mjs`, used by `validate.mjs` and by the audit's new `lang-switch`, `lang-detect` and `bubble` checks (behaviour). `new-app.mjs` starts an app with both.
+- Service worker cache `rvlabs-skeleton-0.7.0`.
+
 ## [0.6.0] - 2026-12-06
 ### Added
 - **Kit 1.4.0** (`docs/KIT.md`, "Upgrading from 1.3.2 to 1.4.0"): the family rules, decided on 2026-12-06 after a study of the eight mascots side by side and of their icons on a phone's home screen (`docs/CONVENTIONS.md` § 8).

@@ -1,5 +1,16 @@
 [
   {
+    "id": 5,
+    "version": "0.7.0",
+    "date": "2026-12-07",
+    "emoji": "💬",
+    "text": {
+      "es": "Pip habla en el idioma de tu móvil la primera vez, y su bocadillo ahora apunta siempre a su boca.",
+      "ca": "En Pip parla en la llengua del teu mòbil la primera vegada, i ara la seva bafarada sempre apunta a la seva boca.",
+      "en": "Pip speaks your phone's language the first time, and his speech bubble now always points at his mouth."
+    }
+  },
+  {
     "id": 4,
     "version": "0.5.0",
     "date": "2026-12-05",

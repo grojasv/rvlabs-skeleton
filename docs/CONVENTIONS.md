@@ -79,6 +79,15 @@ What every app has:
   audit's `lang-switch` check). Nothing else goes inside it: the mute button sits beside it.
 - **The mascot talks:** `App.say('key', vars)` picks a random line from `data/lines.json` (never the same twice in a row), shows it in the hub's
   bubble or in a toast with the mascot's head, and speaks it unless muted.
+- **One speech bubble, the kit's** (kit 1.5, decided 2026-12-07): `<p class="kit-bubble" data-tail="left|right|top|bottom|none">`. The kit
+  draws the outline and the tail, joined with no seam, and the pop; the app sets only its look through the `--kit-bubble-*` tokens
+  (outline, fill, letters, radius, shadow as `drop-shadow()`, padding, font: [KIT.md](KIT.md#the-speech-bubble-kitcss-15)) and places it.
+  **The tail points at the mascot's mouth from a fixed distance**, `--kit-tail-at` from the start of its side, **never 50 %**: a tail
+  centred on a side that grows with the text slides off the mouth when the line wraps. The bubble's top is fixed beside the mouth too
+  (not centred on the mascot), measured from the mascot's feet when a hat's room moves its top. The fill is opaque. 12 px or more between
+  the bubble and the mascot, for the tail. Side by layout: mascot left → `left`, right → `right`, above → `top`, below → `bottom`,
+  none beside it → `none`. No tail, outline, background, radius, shadow or padding of the app's own on a bubble (`validate.mjs` and the
+  audit's `bubble` check, `kit/tools/bubble.mjs`).
 - **Sound:** the mascot's own jingle and the shared palette (`Kit.sound`, `app.json` `sound`), Web Audio with no files, at moments only
   (section 14). **One mute** for sound, voice and vibration, in the top bar.
 - **Share card:** one Share button where a result worth telling shows (`Kit.share`, section 14).

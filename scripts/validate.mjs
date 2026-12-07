@@ -6,11 +6,13 @@
 // - every file in the service worker's SHELL exists, and every file index.html loads is in SHELL
 // - index.html has the tags in docs/CONVENTIONS.md, icons/og.png is 1200 × 630, and the icons are the ones kit/tools/icons.mjs makes
 // - the language switch is the kit's (no data-lang buttons or .langs styles of the app's own) and the first open follows the phone (kit 1.5)
+// - the speech bubble is the kit's (.kit-bubble with data-tail; no tail, outline or shadow of the app's own) (kit 1.5)
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkIcons } from '../kit/tools/icons.mjs';
 import { langProblems } from '../kit/tools/langs.mjs';
+import { bubbleProblems } from '../kit/tools/bubble.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
@@ -145,6 +147,10 @@ else if (png('icons/og.png').join('x') !== '1200x630') err(`icons/og.png is ${pn
 // ---------- the language switch and the first open (kit 1.5, docs/CONVENTIONS.md § 4): the kit's, the app sets only tokens ----------
 const ownOf = (ext) => readdirSync(root).filter((x) => x.endsWith(ext) && x !== 'sw.js').map(read).join('\n');
 for (const m of langProblems({ html, js: ownOf('.js'), css: ownOf('.css') })) err(`language switch: ${m}`);
+
+// ---------- the speech bubble (kit 1.5, docs/CONVENTIONS.md § 4): the kit's .kit-bubble, the app sets only tokens ----------
+for (const m of bubbleProblems({ html, js: ownOf('.js'), css: ownOf('.css') })) err(`speech bubble: ${m}`);
+if (!/class="[^"]*\bkit-bubble\b[^"]*" data-tail="(?:left|right|top|bottom|none)"/.test(app)) err('app.js: the hub\'s bubble must be the kit\'s: <p class="… kit-bubble" data-tail="left|right|top|bottom|none">');
 
 // ---------- manifest ----------
 const manifest = json('manifest.webmanifest');

@@ -8,7 +8,7 @@
 //   App.need('file', fallback)                a data/file.json to load before the first render
 //   Object.assign(App.T, { key: { es, ca, en } })  strings
 window.App = (() => {
-  const VERSION = '0.6.0'; // keep in sync with CHANGELOG.md and CACHE in sw.js (scripts/validate.mjs checks)
+  const VERSION = '0.7.0'; // keep in sync with CHANGELOG.md and CACHE in sw.js (scripts/validate.mjs checks)
   // The names below come from app.json (node kit/tools/app-json.mjs checks that they agree, and --write sets them).
   const ID = 'rvlabs-skeleton'; // the repo name: intro key, cache name, URL
   const STORE = 'rvlabs-skeleton'; // the storage prefix: the repo name too, unless an older app keeps its own
@@ -86,7 +86,7 @@ window.App = (() => {
     view.innerHTML = `
       <section class="hero">
         <button type="button" class="mascot" id="heroMascot" data-act="mascot" aria-label="${esc(t('mascotLabel'))}">${mascot('idle')}</button>
-        <p class="bubble" id="bubble">${esc(line('hello'))}</p>
+        <p class="bubble kit-bubble" data-tail="left" id="bubble">${esc(line('hello'))}</p>
       </section>
       ${fresh ? `<a class="card news-card" href="#/news"><span class="pill">${esc(Kit.t('newsFresh'))}</span> <span aria-hidden="true">${esc(fresh.emoji)}</span> ${esc(t(fresh.text))}</a>` : ''}
       ${homeCards.map((f) => f()).join('')}`;

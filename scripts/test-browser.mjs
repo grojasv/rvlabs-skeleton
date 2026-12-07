@@ -1,7 +1,8 @@
 // The app in a real browser (Google Chrome through playwright-core): node scripts/test-browser.mjs
 // Needs `npm install` once (dev tooling only: the app itself has no dependencies) and Google Chrome.
 // Covers: the intro (plays, never flashes the hub, a tap skips it, no replay, ?intro, reduced motion), the language rule and
-// the kit's language switch (CA · ES · EN, 44 × 44 taps), the example feature, the footer, What's new, mute and install help, the update flow and offline, and the
+// the kit's language switch (CA · ES · EN, 44 × 44 taps), the kit's speech bubble (tail on every side, attached, at Pip's mouth, steady
+// from one line to three), the example feature, the footer, What's new, mute and install help, the update flow and offline, and the
 // smallest supported screen (docs/CONVENTIONS.md § 10): nothing cut off at 360×640, 390×844, 412×915 and in landscape
 // 640×360 and 844×390, light and dark; the main action on screen without scrolling at 360×640; text at 130 % on 360×640
 // and 160 % on 390×844. Any page error fails the test.
@@ -1052,6 +1053,88 @@ await test('sheet (1.3.2): the close button takes a tap of 44 × 44 (it is drawn
   await x.click();
   await page.locator('.kit-sheet').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
   assert.equal(await page.locator('.kit-sheet[open]').count(), 0, 'a tap closes it');
+});
+// ---------- the speech bubble (kit 1.5): the kit's .kit-bubble, tail joined and anchored, the app sets only its look ----------
+const ONE = '¡Vamos!', THREE = '¡Bienvenido al laboratorio! Hoy toca mezclar elementos y descubrir qué sale de verdad.';
+// Where the tail is, from the bubble's own box: its middle along its side, how far it sits from that side, and what it draws.
+const tailOf = (page) => page.evaluate(() => {
+  const b = document.getElementById('bubble'), cs = getComputedStyle(b), side = b.dataset.tail;
+  const r = b.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(b);
+  const lines = new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size; // the lines the text takes
+  const pe = (p) => { const s = getComputedStyle(b, p); return { content: s.content, x: parseFloat(s.left) + parseFloat(cs.borderLeftWidth), y: parseFloat(s.top) + parseFloat(cs.borderTopWidth), w: parseFloat(s.width), clip: s.clipPath, events: s.pointerEvents }; };
+  return { side, width: r.width, height: r.height, lines, before: pe('::before'), after: pe('::after'), text: b.innerText, scroll: document.documentElement.scrollWidth, screen: innerWidth };
+});
+for (const [width, height] of [[360, 640], [390, 844]]) await test('bubble (kit 1.5): the tail is on every side asked for, attached, at the same place for one line and three, nothing sideways', { width, height }, async (page) => {
+  await hub(page);
+  assert.deepEqual(await page.evaluate(() => { const b = document.getElementById('bubble'); return [b.tagName, b.classList.contains('kit-bubble'), b.dataset.tail, b.closest('[aria-live]')?.id]; }), ['P', true, 'left', 'view'], 'the hub\'s bubble is the kit\'s, a <p> with its tail on the left, inside the live region');
+  for (const side of ['left', 'right', 'top', 'bottom']) {
+    const seen = [];
+    for (const text of [ONE, THREE]) {
+      await page.evaluate(([s, t]) => { const b = document.getElementById('bubble'); b.dataset.tail = s; b.textContent = t; }, [side, text]);
+      const t = await tailOf(page);
+      const where = `${side}, «${text.slice(0, 12)}»`;
+      for (const p of ['before', 'after']) {
+        assert.equal(t[p].content, '""', `${where}: ::${p} is drawn, with no text (nothing for a screen reader)`);
+        assert.ok(t[p].w > 10 && t[p].clip.startsWith('polygon'), `${where}: ::${p} is a triangle`);
+        assert.equal(t[p].events, 'none', `${where}: ::${p} takes no taps`);
+      }
+      assert.equal(t.text, text, `${where}: the bubble's text is only the line`);
+      // Attached: the tail's middle is on the bubble's outer edge, on its side.
+      const edge = { left: [t.before.x, 0], right: [t.before.x, t.width], top: [t.before.y, 0], bottom: [t.before.y, t.height] }[side];
+      assert.ok(Math.abs(edge[0] - edge[1]) < 0.75, `${where}: the tail sits on the edge (${edge[0].toFixed(2)} vs ${edge[1].toFixed(2)})`);
+      assert.ok(Math.abs(t.before.x - t.after.x) < 0.01 && Math.abs(t.before.y - t.after.y) < 0.01, `${where}: outline and fill triangles together`);
+      seen.push({ at: side === 'left' || side === 'right' ? t.before.y : t.before.x, lines: t.lines });
+      assert.ok(t.scroll <= t.screen, `${where}: the page is ${t.scroll}px wide on a ${t.screen}px screen`);
+    }
+    assert.equal(seen[0].lines, 1, `${side}: «${ONE}» takes one line`);
+    assert.ok(seen[1].lines >= 3, `${side}: the long line takes three lines or more (${seen[1].lines})`);
+    assert.ok(Math.abs(seen[0].at - seen[1].at) < 0.5, `${side}: the tail stays put from one line to three (${seen[0].at} → ${seen[1].at})`);
+  }
+  // data-tail="none" (and no attribute): no tail at all.
+  await page.evaluate(() => { document.getElementById('bubble').dataset.tail = 'none'; });
+  assert.equal((await tailOf(page)).before.content, 'none', 'data-tail="none": no tail');
+});
+// Pip's mouth: the tail points at it, one line or three, bare or in a hat (the room a hat needs moves Pip down, not the tail off him).
+for (const [width, height, season] of [[360, 640, 'none'], [390, 844, 'none'], [390, 844, 'christmas'], [360, 640, 'christmas']]) {
+  await test(`bubble (kit 1.5): the tail points at Pip's mouth (${season})`, { width, height, motion: 'reduce' }, async (page) => {
+    await hub(page, `${URL_}?season=${season}`);
+    for (const text of [ONE, THREE]) {
+      await page.evaluate((t) => { document.getElementById('bubble').textContent = t; }, text);
+      const { tail, mouth, gap } = await page.evaluate(() => {
+        const b = document.getElementById('bubble'), r = b.getBoundingClientRect(), s = getComputedStyle(b, '::before');
+        const m = document.querySelector('#heroMascot .mascot-mouth').getBoundingClientRect(), pip = document.querySelector('#heroMascot svg').getBoundingClientRect();
+        return { tail: r.top + parseFloat(s.top) + parseFloat(getComputedStyle(b).borderTopWidth), mouth: m.top + m.height / 2, gap: r.left - pip.right };
+      });
+      assert.ok(Math.abs(tail - mouth) <= 8, `«${text.slice(0, 12)}»: the tail is at ${tail.toFixed(1)}, Pip's mouth at ${mouth.toFixed(1)}`);
+      assert.ok(gap >= 12, `the bubble leaves the tail its room beside Pip (${gap.toFixed(1)}px)`);
+    }
+  });
+}
+for (const [width, height, text, dark] of [[360, 640, 130, false], [390, 844, 160, true]]) await test('bubble (kit 1.5): with large text the tail stays attached and the line fits', { width, height, text, dark }, async (page) => {
+  await hub(page);
+  await page.evaluate((t) => { document.getElementById('bubble').textContent = t; }, THREE);
+  const t = await tailOf(page);
+  assert.ok(Math.abs(t.before.x) < 0.75 && t.before.y > 0 && t.before.y < t.height, 'the tail is on the left edge, inside its height');
+  await fits(page, ['.hero', '.bubble'], 'the hub with a long line');
+});
+await test('bubble (kit 1.5): .pop plays the kit\'s pop, and nothing moves with reduced motion', {}, async (page) => {
+  await hub(page);
+  await page.locator('#heroMascot').click();
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('bubble')).animationName), 'kit-bubble-pop', 'a new line pops');
+});
+await test('bubble (kit 1.5): with reduced motion a new line does not pop', { motion: 'reduce' }, async (page) => {
+  await hub(page);
+  await page.locator('#heroMascot').click();
+  assert.ok(await page.evaluate(() => document.getElementById('bubble').classList.contains('pop')), 'the app still adds .pop');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('bubble')).animationName), 'none');
+});
+for (const dark of [false, true]) await test('bubble (kit 1.5): the tail is really drawn, in the bubble\'s colours', { dark, motion: 'reduce' }, async (page) => {
+  await hub(page);
+  const t = await tailOf(page), b = await page.locator('#bubble').boundingBox();
+  const shot = () => page.screenshot({ clip: { x: Math.round(b.x - 8), y: Math.round(b.y + t.before.y - 3), width: 6, height: 6 } });
+  const withTail = await shot();
+  await page.evaluate(() => { document.getElementById('bubble').dataset.tail = 'none'; });
+  assert.ok(!withTail.equals(await shot()), 'the pixels just outside the left edge change when the tail goes');
 });
 // The skeleton's own audit (not in an app made by new-app.mjs): the tap-size check measures in Chrome.
 if (existsSync(join(ROOT, 'scripts/audit.mjs')) && !process.env.ONLY) {

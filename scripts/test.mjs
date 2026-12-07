@@ -22,6 +22,7 @@ const Sound = require(join(root, 'kit/sound.js'));
 const Share = require(join(root, 'kit/share.js'));
 const Footer = require(join(root, 'kit/footer.js'));
 const { langProblems } = await import('../kit/tools/langs.mjs');
+const { bubbleProblems, bubbleClasses } = await import('../kit/tools/bubble.mjs');
 const { inspect, release, bump } = await import('../kit/tools/release.mjs');
 // The skeleton's own tools (the audit, the kit update, docs/KIT.md) are not in an app made by new-app.mjs: their tests run here only.
 const SKELETON = existsSync(join(root, 'scripts/kit-update.mjs')) && existsSync(join(root, 'scripts/audit.mjs')) && existsSync(join(root, 'docs/KIT.md'));
@@ -300,6 +301,33 @@ test('audit (kit 1.5): the language switch is the kit\'s and the first open foll
   const fb = audit((tmp) => edit(tmp, 'app.js', (j) => j.replace('Kit.i18n({ langs: LANGS, store,', "Kit.i18n({ langs: LANGS, fallback: 'ca', store,")));
   assert.equal(fb.byId['lang-detect'].status, 'FAIL');
   assert.match(fb.byId['lang-detect'].reason, /fallback/);
+});
+test('audit (kit 1.5): the speech bubble is the kit\'s: no tail or outline of the app\'s own', () => {
+  const ok = audit(() => {});
+  assert.equal(ok.byId.bubble.status, 'PASS', ok.byId.bubble.reason);
+  const edit = (tmp, f, fn) => writeFileSync(join(tmp, f), fn(readFileSync(join(tmp, f), 'utf8')));
+  // A tail of its own, the ways the apps draw one today: a rotated square, a border triangle, on ::before or ::after, any bubble class.
+  for (const css of ['.bubble::before { content: ""; position: absolute; left: -11px; top: calc(50% - 9px); transform: rotate(45deg); }',
+    '.hero .bubble::before { content: ""; position: absolute; border: 8px solid transparent; border-right: 12px solid var(--edge); }',
+    '.say::after { content: ""; position: absolute; bottom: -7px; left: var(--tail, 30%); }', '.m-bubble:after { border-top: 8px solid #fff; }',
+    '.kit-bubble::before { width: 20px; }']) {
+    const own = audit((tmp) => edit(tmp, 'style.css', (c) => `${c}\n${css}\n`));
+    assert.equal(own.byId.bubble.status, 'FAIL', css);
+    assert.match(own.byId.bubble.reason, /draws its own bubble tail/, css);
+  }
+  // The kit's bubble reshaped through a class it shares (.bubble sits on the same <p> as .kit-bubble in app.js).
+  for (const css of ['.bubble { border: 3px solid var(--edge); }', '.hero .bubble { box-shadow: var(--pop); }', '@media (max-height: 700px) { .bubble { padding: 9px 11px; } }', '.kit-bubble { border-radius: 6px; }']) {
+    const reshaped = audit((tmp) => edit(tmp, 'style.css', (c) => `${c}\n${css}\n`));
+    assert.equal(reshaped.byId.bubble.status, 'FAIL', css);
+    assert.match(reshaped.byId.bubble.reason, /reshapes the kit's bubble/, css);
+  }
+  // Tokens, placement and letters are the app's; the decoration that only shares the word is not a bubble.
+  for (const css of ['.bubble { --kit-bubble-radius: 6px; --kit-tail-at: 40px; margin-top: 8px; font-size: 1.1rem; text-align: center; }', '.intro-bubble::before { content: ""; position: absolute; }', '.bubble.pop { animation: none; }']) {
+    const fine = audit((tmp) => edit(tmp, 'style.css', (c) => `${c}\n${css}\n`));
+    assert.equal(fine.byId.bubble.status, 'PASS', `${css}: ${fine.byId.bubble.reason}`);
+  }
+  assert.deepEqual(bubbleClasses({ js: '<p class="bubble kit-bubble pop" data-tail="left">', html: '<p class="say kit-bubble ${x}">' }).sort(), ['bubble', 'say']);
+  assert.deepEqual(bubbleProblems({ css: '.card::before { content: ""; position: absolute; }' }), [], 'not a bubble');
 });
 test('audit: the exit code ignores accepted checks', () => {
   // The skeleton's own files fail only checks this copy cannot pass (kit, docs, CI): accept them all and the audit exits 0.
@@ -670,7 +698,7 @@ test('new-app (1.3.2): a new app starts with the Sound button the right way roun
     assert.match(tb, /'aria-pressed'\), 'false', 'muted: "Sound" is not pressed'/, 'and the test that says so');
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
-test('new-app (kit 1.5): a new app starts with the kit\'s language switch and the kit\'s first-open rule', () => {
+test('new-app (kit 1.5): a new app starts with the kit\'s language switch, first-open rule and speech bubble', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-newapp-'));
   try {
     cpSync(root, tmp, { recursive: true, filter: (src) => !/[/\\](\.git|node_modules|speech)([/\\]|$)/.test(src.slice(root.length)) });
@@ -680,6 +708,9 @@ test('new-app (kit 1.5): a new app starts with the kit\'s language switch and th
     assert.match(html, /<div class="langs kit-langs"><\/div>/, 'an empty container: the kit builds the buttons');
     assert.deepEqual(langProblems({ html, js: own('.js'), css: own('.css') }), []);
     assert.match(readFileSync(join(tmp, 'scripts/validate.mjs'), 'utf8'), /langProblems/, 'its npm test keeps checking it');
+    assert.match(own('.js'), /class="bubble kit-bubble" data-tail="left"/, 'the kit\'s speech bubble, tail on the left');
+    assert.deepEqual(bubbleProblems({ html, js: own('.js'), css: own('.css') }), [], 'no tail or outline of its own');
+    assert.match(readFileSync(join(tmp, 'scripts/validate.mjs'), 'utf8'), /bubbleProblems/, 'its npm test keeps checking the bubble too');
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
 

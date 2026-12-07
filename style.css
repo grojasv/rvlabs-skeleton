@@ -86,15 +86,19 @@ button { font: inherit; color: inherit; }
 .prose code { background: var(--bg); border-radius: 5px; padding: 0 4px; font-size: 0.88em; }
 
 /* ---------- hub: the mascot and its bubble ---------- */
-.hero { display: flex; align-items: center; gap: clamp(6px, 2vw, 14px); margin: clamp(4px, 2dvh, 18px) 0 clamp(10px, 2.5dvh, 20px); }
-.mascot { flex: 0 0 clamp(112px, 40vw, 200px); border: 0; background: none; padding: 0; cursor: pointer; filter: var(--halo);
+/* The bubble is the kit's (.kit-bubble, data-tail="left"): this sets only its look, and puts its tail on Pip's mouth. The hero is a grid
+   whose middle row ends at the bottom of Pip and starts at his mouth (--mouth: 39 % of his width up from his feet): the bubble starts
+   there, raised by --kit-tail-at, so the tail points at the mouth whatever the text's length; a longer line grows the bubble down. */
+.hero { --pip: clamp(112px, 40vw, 200px); --mouth: calc(var(--pip) * 0.39);
+  display: grid; grid-template-columns: var(--pip) minmax(0, 1fr); grid-template-rows: auto var(--mouth) auto; align-items: start;
+  column-gap: clamp(13px, 3vw, 18px); margin: clamp(4px, 2dvh, 18px) 0 clamp(10px, 2.5dvh, 20px); }
+.mascot { grid-row: 1 / 3; align-self: end; width: 100%; border: 0; background: none; padding: 0; cursor: pointer; filter: var(--halo);
   padding-top: var(--kit-hat-room-px, 0px); } /* room for a seasonal hat (kit/season.js), so it never covers the top bar */
 .mascot svg { display: block; width: 100%; height: auto; overflow: visible; }
-.bubble { position: relative; flex: 1; min-width: 0; margin: 0; background: var(--card); border: 2.5px solid var(--edge); border-radius: 18px; box-shadow: var(--pop);
-  padding: 12px 14px; font-weight: 800; font-size: clamp(0.98rem, 4.2vw, 1.15rem); line-height: 1.3; }
-.bubble::before { content: ""; position: absolute; left: -11px; top: calc(50% - 9px); width: 16px; height: 16px; background: var(--card);
-  border-left: 2.5px solid var(--edge); border-bottom: 2.5px solid var(--edge); transform: rotate(45deg); }
-.bubble.pop { animation: pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.bubble { grid-row: 2 / 4; margin-top: calc(-1 * var(--kit-tail-at)); --kit-tail-at: 30px;
+  --kit-bubble-edge-width: 2.5px; --kit-bubble-radius: 18px; --kit-bubble-shadow: drop-shadow(3px 4px 0 var(--edge)); /* = --pop as a filter */
+  --kit-bubble-pad-y: 12px; --kit-bubble-pad-x: 14px; /* the old padding: inside the outline, as a border's was */
+  font-weight: 800; font-size: clamp(0.98rem, 4.2vw, 1.15rem); line-height: 1.3; }
 .news-card { margin-bottom: 14px; font-weight: 700; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* the mascot's life: it bobs, blinks, fizzes, and talks while the voice speaks */
@@ -191,9 +195,8 @@ button { font: inherit; color: inherit; }
 /* ---------- short screens: the floor is 360 × 640 (and an installed app loses no bar, a browser tab does) ---------- */
 @media (max-height: 700px) {
   .top { padding-bottom: 4px; }
-  .hero { margin: 2px 0 10px; }
-  .mascot { flex-basis: clamp(92px, 27vw, 124px); }
-  .bubble { padding: 9px 11px; font-size: 0.95rem; }
+  .hero { --pip: clamp(92px, 27vw, 124px); margin: 2px 0 10px; }
+  .bubble { --kit-bubble-pad-y: 9px; --kit-bubble-pad-x: 11px; --kit-tail-at: 28px; --kit-bubble-radius: 16px; font-size: 0.95rem; }
   .title { font-size: 1.4rem; }
   .bench { margin: 8px 0; padding: 8px; }
   .slot span { font-size: 1.7rem; }

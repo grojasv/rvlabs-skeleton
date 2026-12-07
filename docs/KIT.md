@@ -1,4 +1,3 @@
-| `tools/langs.mjs` | The language rule as a check (1.5): no language buttons or switch styles of the app's own, no `fallback`. Used by `validate.mjs` and the audit. |
 # The RV Labs kit
 
 `kit/` holds the parts every RV Labs app shares, as small plain scripts: no build, no dependencies, one global `Kit`.
@@ -30,13 +29,14 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 | `backup.js` | Export the player's data to a file (share sheet or download) and import it back, with checks and a confirmation. |
 | `season.js` | Seasonal costumes on the mascot: Santa hat, party hat, rose, witch hat, sunglasses. |
 | `secrets.js` | Five quick taps on the mascot; the Konami code or a long press on the version starts the party. |
-| `kit.css` | The styles of all of the above, `--kit-rim` (1.4): the mascot's thin warm rim for a dark background, and the language switch (`.kit-langs`, 1.5). |
+| `kit.css` | The styles of all of the above, `--kit-rim` (1.4): the mascot's thin warm rim for a dark background, and the language switch (`.kit-langs`, 1.5), the speech bubble (`.kit-bubble`, 1.5). |
 | `VERSION`, `MANIFEST.json` | The kit's version and a SHA-256 for every file. |
 | `tools/check.mjs` | Checks that `kit/` is an untouched copy (the app's CI runs it). |
 | `tools/app-json.mjs` | Checks `app.json` and every place that repeats it; `--write` rewrites those places. |
 | `tools/costumes.mjs` | A contact sheet of the mascot in every costume and pose, light and dark, to tune the costume anchors. |
 | `tools/icons.mjs` | The app's icons and its portrait (1.4), drawn from the mascot the same way in every app: `npm run icons`. |
 | `tools/langs.mjs` | The language rule as a check (1.5): no language buttons or switch styles of the app's own, no `fallback`. Used by `validate.mjs` and the audit. |
+| `tools/bubble.mjs` | The bubble rule as a check (1.5): no bubble tail of the app's own, no outline, fill, radius, shadow or padding written on the kit's bubble. Used by `validate.mjs` and the audit. |
 
 | `speech.js` | The voice: a recorded clip when the line has one, else the phone's best voice; a voice picker for More. Works alone. |
 | `tools/speech.mjs` | Records the app's lines with an open-source voice (Piper) into `speech/`; `--check` is part of `npm test`. |
@@ -178,6 +178,72 @@ The app may place the group (`margin`, `order`, `flex`, `align-self`), and nothi
 `::after`, or the group's display, border, background, padding or overflow. The kit's selectors are a little heavier than `.langs button`
 so an old rule cannot reshape it, and `kit/tools/langs.mjs` (the skeleton's `validate.mjs` and the audit's `lang-switch` check) fails an
 app that writes `data-lang` buttons or styles the switch itself.
+
+### The speech bubble (kit.css, 1.5)
+One bubble for every mascot: the kit draws it, the app gives it its look. No script: a class and an attribute.
+```html
+<p class="bubble kit-bubble" data-tail="left" id="bubble">¡Hola!</p>   <!-- the app's own class may stay beside kit-bubble -->
+```
+`data-tail` is the side the tail is on: `left`, `right`, `top`, `bottom`, or `none` (the same as no attribute: no tail). `--kit-tail-at`
+is where the tail's middle is along that side, **a fixed length** from the top (a `left` or `right` tail) or from the left (`top`, `bottom`),
+measured from the outside of the outline: set it to where the mascot's mouth is, and the tail stays there whether the line takes one line
+or three. Never 50 %: a side tail centred on a side that grows with the text slides away from the mouth. (A `top` or `bottom` tail on a
+bubble whose width is set by the layout, not by its text, may take a percentage or a value set from a script: that side does not grow.)
+The kit keeps the tail clear of the corners (at least the radius + 12 px from each end, so with `--kit-bubble-radius: 18px`, 30 px), and
+makes a side with a tail long enough for it, so a one-line bubble is never too short to hold the tail where a three-line one has it.
+
+The tail is two triangles drawn behind the text, `::before` in the outline's colour and `::after` in the fill, which covers the outline
+where they meet: no seam, no gap and no doubled line, with outlines from 1 to 4 px (fractions too) and radii from 6 to 22 px. They have no
+text and take no taps: nothing for a screen reader, which reads the bubble's text as before (keep the bubble's own semantics: the
+skeleton's is a `<p>` inside the `aria-live` view). The tail is 11 px deep: leave 12 px or more between the bubble and what it points at.
+
+The app sets only its look, with these custom properties (on `:root`, on its bubble's class, in a media query), each with a default:
+
+| Token | Default | What it is |
+|---|---|---|
+| `--kit-tail-at` | `28px` | Where the tail's middle is along its side (above). A length. |
+| `--kit-bubble-edge` | `--kit-edge`, `--edge`, `currentColor` | The outline's colour. Opaque: a see-through one shows two small darker specks where the tail meets it. |
+| `--kit-bubble-edge-width` | `2px` | The outline's width. |
+| `--kit-bubble-bg` | `--kit-card`, `--card`, `Canvas` | The fill. **Opaque**: the tail's fill must cover the outline. A see-through colour is laid over `Canvas` (white, or black in dark mode), so the bubble looks solid rather than showing a line through the tail. |
+| `--kit-bubble-ink` | `--kit-ink`, `--ink`, `CanvasText` | The letters. |
+| `--kit-bubble-radius` | `18px` | The corners. One length. |
+| `--kit-bubble-shadow` | `none` | The shadow, as **`drop-shadow()` filter functions**, not a `box-shadow`, so the tail has it too. |
+| `--kit-bubble-pad-y`, `--kit-bubble-pad-x` | `10px`, `14px` | The room round the text, inside the outline (what `padding` was). |
+| `--kit-bubble-font` | `inherit` | The font family. |
+
+**The shadow, from the `box-shadow` most apps have:** a hard one converts as it is, `box-shadow: 3px 4px 0 var(--edge)` →
+`--kit-bubble-shadow: drop-shadow(3px 4px 0 var(--edge))` (the skeleton's `--pop`). A soft one takes **half the blur** and no spread:
+`0 6px 18px rgb(0 0 0 / 18%)` → `drop-shadow(0 6px 9px rgb(0 0 0 / 18%))`. Several are written one after the other, but each one also
+shadows the ones before it: keep one. An `inset` shadow or a spread has no `drop-shadow()`: leave it out.
+
+The app places the bubble and sets its letters with plain CSS on its own class: `margin`, `flex`, `grid-*`, `width`, `max-width`,
+`align-self`, `position` (`absolute` too), `font-size`, `font-weight`, `line-height`, `text-align`, and a `transform-origin` or an
+`animation` of its own for a first entrance. It never sets the bubble's `border`, `background`, `border-radius`, `box-shadow`, `filter`,
+`padding`, `overflow` or `clip-path`, nor anything on its `::before` and `::after`: `kit/tools/bubble.mjs` (the skeleton's
+`validate.mjs`, and the audit's `bubble` check) fails an app that draws its own tail or reshapes the kit's bubble, through `.kit-bubble`
+or through any class that sits beside it in the markup. The kit's selectors are a little heavier (`.kit-bubble[class]`) so an old rule
+does not reshape it by accident.
+
+**The pop**: add the class `pop` when the bubble says something new, the way the apps already do
+(`b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');`). The bubble grows out of its tail in 0.35 s; with
+`prefers-reduced-motion` nothing moves. The app's own `.bubble.pop { animation }` rule can go (the kit's wins over it anyway).
+
+**Aiming the tail at the mouth.** The tail stays put inside the bubble; the bubble must stay put beside the mouth too. A bubble centred on
+the mascot (`align-items: center`) grows up and down from its middle, so a tail at a fixed distance from its top still drifts half the
+growth. Put its top at a fixed point instead: `align-self: start` and `margin-top: <mouth's distance from the row's top> − --kit-tail-at`.
+When the mascot's top moves (a seasonal hat's room, `--kit-hat-room-px`, is padding on the mascot), measure from its feet, which do not
+move: the skeleton's hero is a grid whose middle row runs from the mouth to the feet, so the bubble starts at the mouth:
+```css
+.hero { --pip: clamp(112px, 40vw, 200px); --mouth: calc(var(--pip) * 0.39);   /* Pip's mouth: 39 % of his width above his feet */
+  display: grid; grid-template-columns: var(--pip) minmax(0, 1fr); grid-template-rows: auto var(--mouth) auto; align-items: start; column-gap: clamp(13px, 3vw, 18px); }
+.mascot { grid-row: 1 / 3; align-self: end; }
+.bubble { grid-row: 2 / 4; margin-top: calc(-1 * var(--kit-tail-at)); --kit-tail-at: 30px; }   /* a long line grows the bubble down */
+```
+The mouth's height comes from `mascot.js`: the `.mascot-mouth` group's middle in the viewBox (Pip: y ≈ 142 of 220, so 78 / 220 × 1.1 of
+his width above his feet). The skeleton's browser test checks the tail against the mouth's real position, bare and in a hat.
+
+**No helper script.** There is nothing to compute at run time: the side is an attribute, the place a custom property, the pop a class the
+apps already toggle. A bubble whose tail follows something that moves (cami-a-lluc's walker) sets `--kit-tail-at` from its own script.
 
 ### news.js
 ```js
@@ -832,18 +898,66 @@ making the control look different unless you mean to.
 
 ## Upgrading from 1.4.0 to 1.5.0
 
-One language rule and one language switch for every app (decided 2026-12-07). **Installed by itself, and it changes what players see:**
+One language rule, one language switch and one speech bubble for every app (decided 2026-12-07). **Installed by itself, and it changes what players see:**
 the first open follows the phone (a French phone now opens in English, not in the app's default), and `L.switcher` now builds the
 buttons itself in the order CA · ES · EN, replacing what is inside the element. Until an app does the steps below, its old `.langs`
-CSS fights the kit's, and a switch whose element holds anything else (laboratorio-mellis's mute button) loses it.
+CSS fights the kit's, and a switch whose element holds anything else (laboratorio-mellis's mute button) loses it. The speech bubble changes nothing until an app puts `kit-bubble` on its bubble; then its own
+tail and outline rules must go (steps 4 to 7 of the checklist).
 
 | # | Where | What 1.5.0 changes | What an app does |
 |---|---|---|---|
 | 1 | i18n.js | `L.switcher(el)` builds the buttons (CA · ES · EN; `data-lang`, `lang`, the language's own name as `aria-label`, `aria-pressed`, `active`), and puts `kit-langs`, `role="group"` and a label in the current language on `el`. | In `index.html`: the language element becomes empty, `<div class="langs kit-langs"></div>` (drop its `role`, `aria-label` and the `<button data-lang>`s). In the scripts: delete any code that writes `data-lang` buttons (economics-game's `langSwitch` innerHTML and `LANG_LABEL`; laboratorio-mellis's flags in `mountControls`, and move its mute button out of the element given to `switcher`), and call `L.switcher(el)` on the empty element. Update tests that expect the old order or labels. |
 | 2 | kit.css | `.kit-langs`: the shape and the size (40 × 44, 44 × 44 taps), and the `--kit-langs-*` tokens. | In the stylesheet: delete every rule for the switch's buttons (`.langs button`, `.langs button.active`, `[aria-pressed]`, `:first-child`, `::after` hit areas, `:active`, the narrow-screen `padding`) and the group's display, border, background, shadow, padding, gap and overflow; take the selector out of shared lists (`.langs button, .icon-btn { transition }`). Keep placement (`margin-left: auto`, `flex: none`, `order`). Then set the tokens that give back its look (the table under i18n.js), e.g. a joined pill: `.langs { --kit-langs-on-bg: var(--mint); --kit-langs-shadow: 2px 2px 0 var(--edge); }`; separate buttons: `--kit-langs-gap: 6px; --kit-langs-radius: 14px`. Look at it at 360×640 and 390×844, light and dark, and at 130 % text. |
 | 3 | i18n.js | The first open: the phone's languages in order, the first that is CA, ES or EN, else English. `fallback` is ignored. | Remove `fallback` from `Kit.i18n({ … })` (school-menu). A browser test that opened with `locale: 'es-ES'` still gets Spanish; one that relied on another locale falling back to the app's default now gets English. |
+| 4 | kit.css | `.kit-bubble` (the speech bubble): the outline, the tail joined to it on the side `data-tail` names, at `--kit-tail-at`, the pop, and the `--kit-bubble-*` tokens. | Nothing until the app adopts it (the steps below): a bubble without the class `kit-bubble` looks as it did. |
+| — | tools/bubble.mjs (new) | The bubble's checker. | Optional, recommended: in `scripts/validate.mjs`, `import { bubbleProblems } from '../kit/tools/bubble.mjs'` and fail on what it returns (the skeleton's is the model). |
+| — | scripts/audit.mjs | New check `bubble` (behaviour). | Fails today in seven apps (their own tails); passes once the bubble steps are done. N/A for an app with no bubble with a tail (economics-game). |
 | — | tools/langs.mjs (new) | The checker. | Optional, recommended: in `scripts/validate.mjs`, `import { langProblems } from '../kit/tools/langs.mjs'` and fail on what it returns (the skeleton's is the model). |
 | — | scripts/audit.mjs | New checks `lang-switch` and `lang-detect` (behaviour). `languages` also counts `L.switcher(`. | Both pass once steps 1 to 3 are done. |
+
+### The checklist for an app (1.5.0: the language switch and the speech bubble)
+One app at a time, in its own repo, after the kit-update workflow (or `node scripts/sync.mjs ../<app>`) has brought kit 1.5.0 in.
+`git pull --rebase` first. Work on a branch of `main` only if the app's own rules say so.
+
+**The language switch** (rows 1 to 3 above)
+1. Markup: the language element becomes an empty `<div class="langs kit-langs"></div>` (keep the app's own class name), no `role`, no
+   `aria-label`, no buttons. Scripts: delete the code that writes `data-lang` buttons; call `L.switcher(el)` on the empty element. Move
+   anything else that lived inside it (a mute button) beside it.
+2. CSS: delete every rule for the switch's buttons and the group's shape (row 2); keep its placement; set the `--kit-langs-*` tokens
+   that give back the app's look.
+3. `Kit.i18n({ … })`: remove `fallback`. Update the tests that expected the old order (CA · ES · EN now), labels or default language.
+
+**The speech bubble** (row 4)
+
+4. Markup: add `kit-bubble` and a `data-tail` to each mascot's bubble, keeping the element, its `id`, its own class and its
+   `aria-live` or `role` (a `<p>` or `<div>` is fine). Pick the side from where the mascot is:
+
+   | Layout | `data-tail` | `--kit-tail-at` |
+   |---|---|---|
+   | Mascot on the left, bubble on the right (most hubs) | `left` | The mouth's distance from the bubble's top. |
+   | Mascot on the right | `right` | The same. |
+   | Mascot above the bubble | `top` | The mouth's distance from the bubble's left edge. |
+   | Mascot below the bubble (cami-a-lluc) | `bottom` | The same; set from the script when the mascot moves along the line. |
+   | No mascot beside it (a player screen, a card) | `none` (or no attribute) | — |
+
+5. CSS, delete: the bubble's `::before` and `::after` (the old tail, in every selector: `.bubble::before`, `.hero .bubble::before`,
+   `.say::before`…); on the bubble itself `border`, `background`, `border-radius`, `box-shadow`, `filter`, `padding` (in media
+   queries too), `overflow`, `position: relative` and `min-height`; the `.bubble.pop` animation. Keep its place (`flex`, `margin`,
+   `width`, `grid-*`) and its letters (`font-*`, `line-height`, `text-align`).
+6. CSS, set the tokens that give back the old look, on the bubble's own class: `--kit-bubble-edge-width` (the old border width),
+   `--kit-bubble-radius`, `--kit-bubble-shadow` (the old `box-shadow` as `drop-shadow()`: same numbers for a hard one, half the blur for
+   a soft one), `--kit-bubble-pad-y` / `--kit-bubble-pad-x` (the old padding, also in the media queries that changed it). `--kit-bubble-bg`,
+   `--kit-bubble-edge` and `--kit-bubble-ink` only where they are not the app's `--card`, `--edge` and `--ink`. The fill must be opaque.
+7. Aim it (the section above): stop centring the bubble on the mascot (`align-items: center` → its top at a fixed point, measured from
+   the mascot's feet if a hat's room moves its top), leave 12 px or more between the bubble and the mascot for the tail, and set
+   `--kit-tail-at` to the mouth. Take the mouth's height from `mascot.js` (the `mascot-mouth` group's middle in the viewBox).
+8. `scripts/validate.mjs`: add `bubbleProblems` next to `langProblems` (the skeleton's lines).
+9. Tests: a browser test that the bubble has `kit-bubble` and its `data-tail`, and that its tail's middle (`getComputedStyle(b, '::before').top`
+   plus the border) stays the same for a one-line and a three-line text; the skeleton's `bubble (kit 1.5)` tests are the model.
+10. Look at it at 360×640 and 390×844, light and dark, at 130 % text, with a short line and a long one, and with today's costume
+    (`?season=christmas`): the tail on the mouth, no hairline, no seam. `npm test`, `node scripts/audit.mjs <app>` from the skeleton
+    (`lang-switch`, `lang-detect` and `bubble` pass), then a release (`node kit/tools/release.mjs --patch --note "…"`) and a news line if
+    players would notice.
 
 ## Upgrading from 1.3.2 to 1.4.0
 

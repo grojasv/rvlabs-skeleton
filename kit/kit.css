@@ -96,6 +96,83 @@
 .kit-langs-joined[role="group"] > button[data-lang]:last-child { border-start-end-radius: max(0px, calc(var(--kl-r) - var(--kl-w))); border-end-end-radius: max(0px, calc(var(--kl-r) - var(--kl-w))); }
 .kit-langs-joined[role="group"] > button[data-lang]:focus-visible { outline-offset: -4px; }
 
+/* ---------- the speech bubble (.kit-bubble, 1.5) ----------
+ * One bubble for every app: <p class="kit-bubble" data-tail="left">…</p>. The kit owns its shape: the outline, the tail (joined to the
+ * outline, no seam), where the tail sits, the room it needs, the pop. The app owns its look, through these tokens (docs/KIT.md),
+ * and its place and its letters with plain CSS (margin, flex, width, font-size, font-weight, line-height, text-align):
+ *   data-tail                left | right | top | bottom | none (or no attribute): the side the tail is on
+ *   --kit-tail-at            where the tail's middle is on that side: a length from the top (left, right) or the left (top, bottom),
+ *                            never a percentage: it stays by the mascot's mouth however many lines the text takes (28px)
+ *   --kit-bubble-edge, --kit-bubble-edge-width   the outline (--kit-edge, --edge, currentColor; 2px)
+ *   --kit-bubble-bg          the fill: OPAQUE (--kit-card, --card, Canvas). A see-through one is laid over Canvas, so it looks solid
+ *   --kit-bubble-ink         the letters (--kit-ink, --ink, CanvasText)
+ *   --kit-bubble-radius      the corners (18px)
+ *   --kit-bubble-shadow      a filter: drop-shadow() functions, not box-shadow, so the tail has it too (none).
+ *                            box-shadow: 3px 4px 0 X → drop-shadow(3px 4px 0 X); a soft one: half the blur, no spread
+ *   --kit-bubble-pad-y, --kit-bubble-pad-x       the room round the text, inside the outline (10px, 14px)
+ *   --kit-bubble-font        the font family (inherit)
+ * The tail is two triangles drawn behind the text (::before in the outline's colour, ::after the fill, which covers the outline
+ * where they meet); it is 11 px deep, so leave 12 px or more between the bubble and what it points at. Never style the bubble's border,
+ * background, radius, shadow, padding, filter or overflow, or its ::before and ::after: kit/tools/bubble.mjs fails an app that does. */
+.kit-bubble {
+  --kb-w: var(--kit-bubble-edge-width, 2px);
+  --kb-r: var(--kit-bubble-radius, 18px);
+  --kb-edge: var(--kit-bubble-edge, var(--kit-edge, var(--edge, currentColor)));
+  --kb-bg: var(--kit-bubble-bg, var(--kit-card, var(--card, Canvas)));
+  --kb-depth: 11px;
+  --kb-room: calc(var(--kb-r) + var(--kb-depth) + 1px);          /* a corner to the tail's middle: the tail never runs into a corner */
+  --kb-at: max(var(--kb-room), var(--kit-tail-at, 28px));
+  /* The tail's middle along its side, from the inside of the outline (where the tail is placed from): --kit-tail-at is from the outside. */
+  --kb-anchor: clamp(calc(var(--kb-room) - var(--kb-w)), calc(var(--kb-at) - var(--kb-w)), calc(100% + var(--kb-w) - var(--kb-room)));
+}
+:where(.kit-bubble) { position: relative; margin: 0; } /* the app places it as it likes (position: absolute too) */
+.kit-bubble[class] {
+  isolation: isolate; box-sizing: border-box; min-width: 0;
+  padding: var(--kit-bubble-pad-y, 10px) var(--kit-bubble-pad-x, 14px);
+  /* The outline is a transparent border over a background in the outline's colour, and the fill is clipped inside it: the outer curve
+   * is drawn in the outline's colour only, so no light hairline shows between it and a hard shadow at the corners. Under the fill,
+   * Canvas: a see-through --kit-bubble-bg still makes an opaque bubble (the tail must cover the outline where they meet). */
+  border: var(--kb-w) solid transparent; border-radius: var(--kb-r); outline-offset: 2px; box-shadow: none;
+  background: linear-gradient(var(--kb-bg), var(--kb-bg)) padding-box, linear-gradient(Canvas, Canvas) padding-box, linear-gradient(var(--kb-edge), var(--kb-edge)) border-box;
+  color: var(--kit-bubble-ink, var(--kit-ink, var(--ink, CanvasText))); font-family: var(--kit-bubble-font, inherit);
+  filter: var(--kit-bubble-shadow, none); overflow: visible; overflow-wrap: anywhere; clip-path: none;
+}
+/* A side with the tail is long enough for it, so a one-line bubble keeps the tail where a three-line one has it. */
+.kit-bubble:is([data-tail="left"], [data-tail="right"])[class] { min-height: calc(var(--kb-at) + var(--kb-room)); align-content: center; }
+.kit-bubble:is([data-tail="top"], [data-tail="bottom"])[class] { min-width: min(100%, calc(var(--kb-at) + var(--kb-room))); min-height: calc(2 * var(--kb-r)); }
+/* A triangle pointing left with its base on the edge, then turned to the tail's side. ::before has the outline's colour and reaches 1 px
+ * into the outline; ::after is the fill, reaching over the outline into the bubble, its tip pulled in by the outline's width × √2 so
+ * its 45° flanks leave an outline as thick as the bubble's. Both are decorative: no text, no events, nothing for a screen reader. */
+.kit-bubble:is([data-tail="left"], [data-tail="right"], [data-tail="top"], [data-tail="bottom"])[class]::before,
+.kit-bubble:is([data-tail="left"], [data-tail="right"], [data-tail="top"], [data-tail="bottom"])[class]::after {
+  --kb-reach: calc(var(--kb-depth) + var(--kb-w) + 2px);
+  --kb-point: calc(var(--kb-reach) - var(--kb-depth));
+  --kb-base: calc(var(--kb-reach) + 1px);
+  --kb-half: calc(var(--kb-depth) + 1px);
+  --kb-in: 0px;
+  content: ""; position: absolute; z-index: -1; pointer-events: none; box-sizing: content-box;
+  top: var(--kb-y); left: var(--kb-x); right: auto; bottom: auto; inline-size: auto; block-size: auto;
+  width: calc(2 * var(--kb-reach)); height: calc(2 * var(--kb-reach)); margin: calc(-1 * var(--kb-reach)); padding: 0; border: 0; border-radius: 0;
+  background: linear-gradient(var(--kb-bg), var(--kb-bg)) Canvas; box-shadow: none; filter: none; opacity: 1;
+  transform: rotate(var(--kb-turn));
+  clip-path: polygon(calc(var(--kb-point) + var(--kb-in)) 50%, var(--kb-base) calc(50% - var(--kb-half)), var(--kb-base) calc(50% + var(--kb-half)));
+}
+.kit-bubble[data-tail][class]::before { background: linear-gradient(var(--kb-edge), var(--kb-edge)); }
+.kit-bubble[data-tail][class]::after {
+  --kb-in: calc(var(--kb-w) * 1.414214);
+  --kb-base: calc(var(--kb-reach) + var(--kb-w) + 1px);
+  --kb-half: calc(var(--kb-depth) + var(--kb-w) + 1px - var(--kb-in));
+}
+.kit-bubble[data-tail="left"] { --kb-x: calc(-1 * var(--kb-w)); --kb-y: var(--kb-anchor); --kb-turn: 0deg; transform-origin: left calc(var(--kb-anchor) + var(--kb-w)); }
+.kit-bubble[data-tail="right"] { --kb-x: calc(100% + var(--kb-w)); --kb-y: var(--kb-anchor); --kb-turn: 180deg; transform-origin: right calc(var(--kb-anchor) + var(--kb-w)); }
+.kit-bubble[data-tail="top"] { --kb-x: var(--kb-anchor); --kb-y: calc(-1 * var(--kb-w)); --kb-turn: 90deg; transform-origin: calc(var(--kb-anchor) + var(--kb-w)) top; }
+.kit-bubble[data-tail="bottom"] { --kb-x: var(--kb-anchor); --kb-y: calc(100% + var(--kb-w)); --kb-turn: -90deg; transform-origin: calc(var(--kb-anchor) + var(--kb-w)) bottom; }
+/* The pop: the app adds .pop when the bubble says something new (remove it, read offsetWidth, add it again). It grows out of the tail. */
+@media (prefers-reduced-motion: no-preference) {
+  .kit-bubble.pop[class] { animation: kit-bubble-pop 0.35s cubic-bezier(0.3, 1.5, 0.5, 1); }
+}
+@keyframes kit-bubble-pop { from { opacity: 0; transform: scale(0.85); } }
+
 /* ---------- the share card's preview sheet (kit/share.js) ---------- */
 .kit-sh-hint { margin: 0 0 8px; color: var(--kit-muted, var(--muted, color-mix(in srgb, currentColor 70%, transparent))); }
 .kit-sh-frame { display: grid; place-items: center; min-height: 120px; }

@@ -13,6 +13,7 @@ import { verify as verifyKit, manifest as kitManifest, KIT_DIR } from '../kit/to
 import { load as loadAppJson, problems as appJsonProblems, compare as appJsonCompare, labelWidth, LABEL_MAX } from '../kit/tools/app-json.mjs';
 import { checkIcons } from '../kit/tools/icons.mjs';
 import { switchProblems, detectProblems } from '../kit/tools/langs.mjs';
+import { bubbleProblems } from '../kit/tools/bubble.mjs';
 import { createRequire } from 'node:module';
 const KitSound = createRequire(import.meta.url)('../kit/sound.js');
 
@@ -398,6 +399,13 @@ check('lang-detect', 'behaviour', 'the first open follows the phone\'s languages
   if (!/Kit\s*\??\.\s*i18n\(/.test(ownCode)) return FAIL('no Kit.i18n: the first open does not follow the kit\'s rule');
   const bad = detectProblems({ js: ownCode });
   return bad.length ? FAIL(bad.join('; ')) : PASS('Kit.i18n with no fallback');
+});
+// Kit 1.5: one speech bubble, the kit's (.kit-bubble, data-tail); the app sets only its look (--kit-bubble-*, --kit-tail-at). It fails an app
+// that draws its own tail (a ::before or ::after on a bubble) or reshapes the kit's (border, background, radius, shadow, padding…).
+check('bubble', 'behaviour', 'the mascot\'s speech bubble is the kit\'s (.kit-bubble, data-tail), the app sets only its look (--kit-bubble-*)', () => {
+  const bad = bubbleProblems({ html: ownPages, js: ownCode, css: allCss });
+  if (bad.length) return FAIL(bad.join('; '));
+  return /\bkit-bubble\b/.test(ownPages + ownCode) ? PASS('.kit-bubble, no tail or outline of its own') : NA('no speech bubble with a tail');
 });
 check('mute', 'behaviour', 'one mute for sound and voice', () => {
   const src = kitCode;
