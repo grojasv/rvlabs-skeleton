@@ -8,7 +8,8 @@
   "langs": ["es", "ca", "en"],
   "lang": "es",
   "colors": { "light": "#eef3ff", "dark": "#0b0b3d", "theme": "#0000a8", "og": "#0000a8", "ogInk": "#fefe54", "icon": "#0000a8", "ink": "#14124a" },
-  "url": "https://grojasv.github.io/rvlabs-skeleton/",
+  "subdomain": "skeleton",
+  "url": "https://skeleton.rvlabs.app/",
   "repo": "https://github.com/grojasv/rvlabs-skeleton",
   "birthday": "12-05",
   "sound": {

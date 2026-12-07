@@ -2,6 +2,15 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.7.1] - 2026-12-07
+### Changed
+- **Kit 1.5.1** (`docs/KIT.md`, "Upgrading from 1.5.0 to 1.5.1"): every app moves to its own address, `https://<subdomain>.rvlabs.app/` (decided 2026-12-07, `docs/CONVENTIONS.md` § 2). `app.json` gets `subdomain` (a DNS label; then `url` must be that address), and `kit/tools/app-json.mjs --write` writes the `CNAME` file from it. The shelf entry (`scripts/shelf.mjs`) carries the app's `url`, so rvlabs.app can link to each address.
+- This app lives at **https://skeleton.rvlabs.app/** (`CNAME`); the old `https://grojasv.github.io/rvlabs-skeleton/` redirects there. What was saved at the old address stays there: a new address is a new origin, with no migration, by decision.
+- `scripts/subdomain.mjs <app>`: moves one app, safe to run again. It writes `app.json`, `CNAME` and every copy of the old address in the app (and lists what depends on the `/<repo>/` path), and after the push sets the Pages domain, waits for the certificate, enforces HTTPS, sets the repo homepage and checks the site live.
+- `new-app.mjs` gives a new app its address (`--subdomain`, default the name under the icon in lower-case ASCII) and its `CNAME`; `docs/NEW-APP.md` claims it with one command after the first push.
+- Checks: the audit's new `address` check (behaviour), `og-tags` against `app.json` `url`; `validate.mjs` wants `subdomain`, `url`, `og:url` and `CNAME` to agree and no old address outside the changelog and the news.
+- Service worker cache `rvlabs-skeleton-0.7.1`.
+
 ## [0.7.0] - 2026-12-07
 ### Added
 - **Kit 1.5.0** (`docs/KIT.md`, "Upgrading from 1.4.0 to 1.5.0", with one checklist for an app): one language rule, one language switch and one speech bubble for every app, decided on 2026-12-07 (`docs/CONVENTIONS.md` § 4).

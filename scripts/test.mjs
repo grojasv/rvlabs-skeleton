@@ -24,6 +24,7 @@ const Footer = require(join(root, 'kit/footer.js'));
 const { langProblems } = await import('../kit/tools/langs.mjs');
 const { bubbleProblems, bubbleClasses } = await import('../kit/tools/bubble.mjs');
 const { inspect, release, bump } = await import('../kit/tools/release.mjs');
+const AppJson = await import('../kit/tools/app-json.mjs');
 // The skeleton's own tools (the audit, the kit update, docs/KIT.md) are not in an app made by new-app.mjs: their tests run here only.
 const SKELETON = existsSync(join(root, 'scripts/kit-update.mjs')) && existsSync(join(root, 'scripts/audit.mjs')) && existsSync(join(root, 'docs/KIT.md'));
 const { compare: kitCompare, plan: kitPlan } = SKELETON ? await import('./kit-update.mjs') : {};
@@ -214,7 +215,7 @@ test('news: entries are kit-news-item (not .card unless asked), with an optional
 function audit(edit) { // the files only: these copies are not whole apps (the tap-size check, in Chrome, is tested in test-browser.mjs)
   const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-audit-'));
   try {
-    for (const f of ['index.html', 'app.js', 'app.json', 'style.css', 'sw.js', 'CHANGELOG.md', 'README.md']) cpSync(join(root, f), join(tmp, f));
+    for (const f of ['index.html', 'app.js', 'app.json', 'style.css', 'sw.js', 'CHANGELOG.md', 'README.md', 'CNAME']) cpSync(join(root, f), join(tmp, f));
     mkdirSync(join(tmp, 'scripts'));
     edit(tmp);
     let out, code = 0;
@@ -459,7 +460,7 @@ test('share: wrap never cuts text: words move to the next line, a word longer th
 });
 test('share: the layout fits everything in every size, long text shrinks the mascot first and then the type', () => {
   const measure = (s, size, w) => fakeMeasure(s, size) * (w >= 800 ? 1.08 : 1);
-  const short = { title: 'My lab with Pip', value: '7/10', label: 'discoveries', lines: ['💧 Steam', '🌋 Lava'], mascot: true, name: 'RV Labs Skeleton', url: 'grojasv.github.io/rvlabs-skeleton' };
+  const short = { title: 'My lab with Pip', value: '7/10', label: 'discoveries', lines: ['💧 Steam', '🌋 Lava'], mascot: true, name: 'RV Labs Skeleton', url: 'skeleton.rvlabs.app' };
   const long = { ...short, title: 'A very long headline that goes on and on about the wonderful afternoon in the lab with Pip and friends', value: '123456789012345678', lines: Array(4).fill('A rather long line of text that has to wrap at least once or twice on a card') };
   for (const [W, H] of Object.values(Share.SIZES)) {
     for (const spec of [short, long]) {
@@ -713,6 +714,25 @@ test('new-app (kit 1.5): a new app starts with the kit\'s language switch, first
     assert.match(readFileSync(join(tmp, 'scripts/validate.mjs'), 'utf8'), /bubbleProblems/, 'its npm test keeps checking the bubble too');
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
+test('new-app (kit 1.5.1): a new app starts with its own address, https://<short>.rvlabs.app/, and a CNAME for it', () => {
+  for (const [extra, sub] of [[[], 'stars'], [['--subdomain', 'starcards'], 'starcards']]) {
+    const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-newapp-'));
+    try {
+      cpSync(root, tmp, { recursive: true, filter: (src) => !/[/\\](\.git|node_modules|speech)([/\\]|$)/.test(src.slice(root.length)) });
+      execFileSync(process.execPath, [join(tmp, 'scripts/new-app.mjs'), '--id', 'star-cards', '--name', 'Star Cards', '--mascot', 'Nova', '--short', 'Stars', ...extra], { cwd: tmp, stdio: 'ignore' });
+      const app = JSON.parse(readFileSync(join(tmp, 'app.json'), 'utf8'));
+      assert.deepEqual([app.subdomain, app.url], [sub, `https://${sub}.rvlabs.app/`]);
+      assert.equal(readFileSync(join(tmp, 'CNAME'), 'utf8'), `${sub}.rvlabs.app\n`, 'CNAME is ready for the first push');
+      assert.deepEqual(AppJson.problems(app), []);
+      assert.ok(AppJson.compare(tmp, app).every((r) => r.ok), 'every place follows app.json');
+      assert.match(readFileSync(join(tmp, 'index.html'), 'utf8'), new RegExp(`<meta property="og:url" content="https://${sub}\\.rvlabs\\.app/">`));
+      const tb = readFileSync(join(tmp, 'scripts/test-browser.mjs'), 'utf8');
+      assert.ok(!/skeleton\\?\.rvlabs/.test(tb + readFileSync(join(tmp, 'README.md'), 'utf8')), 'nothing keeps the skeleton\'s address');
+      assert.ok(tb.includes(`${sub}\\.rvlabs\\.app`), 'the share tests expect the new address');
+      assert.ok(!existsSync(join(tmp, 'scripts/subdomain.mjs')), 'the tool stays in the skeleton');
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+  }
+});
 
 // ---------- kit 1.3: releases and kit updates by themselves ----------
 const tmpApps = [];
@@ -731,6 +751,30 @@ test('app-json (1.4.0): the name under the icon is one short word, and it reache
   assert.equal(manifestFields({ ...base, short: 'Menú' }).short_name, 'Menú');
   assert.deepEqual(problems({ ...base, colors: { ...base.colors, ink: '#14124a' } }), []);
   assert.match(problems({ ...base, colors: { ...base.colors, ink: 'navy' } }).join(), /colors is not valid/);
+});
+test('app-json (1.5.1): the address is https://<subdomain>.rvlabs.app/, the subdomain a DNS label, and CNAME follows it', () => {
+  const { problems, foldSubdomain, subdomainProblem, address, write, compare } = AppJson;
+  const base = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8'));
+  assert.deepEqual(['Gym', 'Padel', 'Menú', 'Mellis', 'Economía', 'Heladero', 'Bitácora', 'Lluc', 'Skeleton', 'Camí a Lluc', 'Ça va'].map(foldSubdomain),
+    ['gym', 'padel', 'menu', 'mellis', 'economia', 'heladero', 'bitacora', 'lluc', 'skeleton', 'cami-a-lluc', 'ca-va']);
+  for (const ok of ['gym', 'a', 'cami-a-lluc', 'x2']) assert.equal(subdomainProblem(ok), null, ok);
+  for (const bad of ['www', 'Gym', 'menú', '-gym', 'gym-', 'a.b', '', 'a'.repeat(64)]) assert.ok(subdomainProblem(bad), bad);
+  assert.equal(address('gym'), 'https://gym.rvlabs.app/');
+  assert.deepEqual(problems(base), []);
+  assert.match(problems({ ...base, url: `https://grojasv.github.io/${base.id}/` }).join(), /url is not valid/, 'a subdomain fixes the url');
+  assert.match(problems({ ...base, subdomain: 'www' }).join(), /subdomain is not valid/);
+  const old = { ...base, url: `https://grojasv.github.io/${base.id}/` }; delete old.subdomain;
+  assert.deepEqual(problems(old), [], 'an app not moved yet is still valid (the audit\'s address check says it must move)');
+  const tmp = mkdtempSync(join(tmpdir(), 'rvlabs-cname-'));
+  try {
+    assert.deepEqual(compare(tmp, old), [], 'no subdomain, no CNAME: nothing to check');
+    assert.deepEqual(compare(tmp, base).map((r) => [r.where, r.ok]), [['CNAME', false]]);
+    assert.deepEqual(write(tmp, base), ['CNAME']);
+    assert.equal(readFileSync(join(tmp, 'CNAME'), 'utf8'), 'skeleton.rvlabs.app\n');
+    assert.ok(compare(tmp, base).every((r) => r.ok));
+    assert.deepEqual(write(tmp, base), [], 'idempotent');
+    assert.deepEqual(compare(tmp, old).map((r) => [r.where, r.ok]), [['CNAME', false]], 'a CNAME without a subdomain in app.json disagrees');
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
 test('app-json (1.4.0): --write moves a hand-written apple-mobile-web-app-title into the region', async () => {
   const { write, compare } = await import('../kit/tools/app-json.mjs');

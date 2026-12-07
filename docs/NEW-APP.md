@@ -17,17 +17,19 @@ From nothing to a new RV Labs app on GitHub Pages. About fifteen minutes before 
 node scripts/new-app.mjs --id star-cards --name "Star Cards" --mascot Nova --color "#c2185b" --ink "#ffffff" \
   --light "#fff4f8" --dark "#22101a" --port 8771
 ```
-Only `--id`, `--name` and `--mascot` are required; `--short` (the name under the icon on a phone: one short word, needed when the name is long), `--pitch` (one line in English), `--description` (one sentence in Spanish)
+Only `--id`, `--name` and `--mascot` are required; `--short` (the name under the icon on a phone: one short word, needed when the name is long), `--subdomain` (the app's address,
+`https://<subdomain>.rvlabs.app/`; default: `--short` in lower-case ASCII, so `--short Stars` gives `stars.rvlabs.app`), `--pitch` (one line in English), `--description` (one sentence in Spanish)
 and `--prefix` (storage prefix, only for an older app moving in) exist too.
 Add `--dry` to see what would change. It:
 - replaces the id, name, mascot name, colours, URLs and port in every file, and builds the brand in the top bar from the name;
 - resets the version to 0.1.0 with a fresh `CHANGELOG.md` and one news entry, and the cache to `<id>-0.1.0`;
-- writes `app.json` (the app's identity, with today as its birthday) and every place generated from it (`node kit/tools/app-json.mjs --write`);
+- writes `app.json` (the app's identity, with today as its birthday, its `subdomain` and `url`) and every place generated from it
+  (`node kit/tools/app-json.mjs --write`), the `CNAME` file with its address among them;
 - keeps the kit (`kit/`, untouched) and the workflows: `.github/workflows/test.yml` (CI) and `.github/workflows/kit-update.yml` (the kit
   updates itself every day when the app's tests pass with it), so the app starts on the shared parts with its checks on;
 - keeps the sound (`kit/sound.js` behind the app's one mute, with a **placeholder jingle** in `app.json` `sound`) and the share card
   (`kit/share.js`, the Lab's **Share** button) wired, as examples to keep;
-- removes what belongs to the skeleton only (`docs/CONVENTIONS.md`, `docs/KIT.md`, this page, `new-app.mjs`, `audit.mjs`, `sync.mjs`, `kit-update.mjs`, `shelf.mjs`);
+- removes what belongs to the skeleton only (`docs/CONVENTIONS.md`, `docs/KIT.md`, this page, `new-app.mjs`, `audit.mjs`, `sync.mjs`, `kit-update.mjs`, `shelf.mjs`, `subdomain.mjs`);
 - redraws the icons and `icons/og.png` from `app.json`, and prints what is left to do by hand.
 
 Then check that nothing broke: `npm test`.
@@ -55,7 +57,10 @@ Then check that nothing broke: `npm test`.
 
 ## 4. Publish
 1. `npm test`, then commit and push.
-2. On GitHub: **Settings → Pages**, deploy from the `main` branch, root folder. The app appears at `https://grojasv.github.io/<id>/`.
+2. Claim the address, from the skeleton's folder: `node scripts/subdomain.mjs ../star-cards`. It turns Pages on (the `main` branch,
+   root folder), sets the custom domain from `CNAME`, waits for the certificate (minutes; if it takes longer it stops with exit 3: run
+   it again later), enforces HTTPS, sets the repo's homepage and checks `https://stars.rvlabs.app/` live. No DNS work: the wildcard
+   and the verified domain are there for good ([CONVENTIONS.md § 2](CONVENTIONS.md#2-browser-facing-conventions)).
 3. Add it to the shelf: `node scripts/shelf.mjs ../star-cards` in the skeleton prints its `projects.js` entry for rvlabs-website; its mascot goes in
    `assets/mascots/<id>.svg` (copy `docs/mascot.svg`) and two shots.
    GitHub Actions runs `.github/workflows/test.yml` on every push: the kit check and `npm test`. **Settings → Actions → General** must allow

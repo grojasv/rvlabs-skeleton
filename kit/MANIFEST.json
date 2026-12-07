@@ -1,9 +1,9 @@
 {
-  "kit": "1.5.0",
+  "kit": "1.5.1",
   "files": {
-    "VERSION": "acb57a7135b2d7d6e665f67f056e21353023b93835f54def1ae523bf76f1bfb3",
+    "VERSION": "dfe7d71b3f428eb73ed853f8fded65e2986896e21d69f45ebf06bb623b450e14",
     "backup.js": "a0ffd04d213b7fb83d04e88e0f9006d098eafe67c7484c0133c602fd9d591b14",
-    "core.js": "7fcd20931620c0a8abae465c36dd920efd8707242328897a171d07da3bea8d39",
+    "core.js": "68224fd4b4515477f536e4f7ff26fd6a2dc4e32ca651bb516d482cbe025f3e02",
     "footer.js": "3fc9c597bac3464aa81012318ad7df3ce08d5a57ffff0be8cd171f1e39b7b95c",
     "i18n.js": "23da1ccc2fbce4c86ad059da86985a768150956e9d2cfa48d2cc204ec04f7040",
     "install.js": "b9edfa135cfac2773dcadc3319edc3e996143e503e833f0fc7cdefa2f17f325a",
@@ -15,7 +15,7 @@
     "share.js": "d4f4f2955672bd48529a59670dc4d6029c22a3f294bcced12712b76deeb0a5cc",
     "sound.js": "613369adf4aeecf516b6f25c6dbf3d79495118f4b8c4baebfd53007f209f1838",
     "speech.js": "61b30e3ecb074a5379bfefa6e4a54ff47c1b3f16943575349a6305bda4a035aa",
-    "tools/app-json.mjs": "e277dd304d9f1955c42e6f11ccdbecbdd7c1a4b46bbdba499650fd04b027cbf9",
+    "tools/app-json.mjs": "36cfb8b451342aa663850a6efa1aa1a9a90c475a07b7310912c2f28c1d8c8aeb",
     "tools/bubble.mjs": "5b0855fa30638d30871d079231c04a5a8cc166d4882ed1db83ae58898520d615",
     "tools/check.mjs": "2e922fd1b5937d286900719a9e9f8c6b433bff5a3e3f6407f47f52281c529fe2",
     "tools/costumes.mjs": "b295604007ab64c6e2abf395bb539261a35b555f7ddbfb6f69a69b85d88c8966",

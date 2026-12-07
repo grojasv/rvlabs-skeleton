@@ -1,8 +1,8 @@
 # RV Labs Skeleton: project rules
 
 The starting point for every RV Labs app: a tiny real app (Pip's Lab) on the shared shell, plus the conventions, the checks and the tools.
-Pip, a lab flask with a face, is the mascot, with voice and soft sounds. Plain HTML/CSS/JS, no build step, GitHub Pages under `/rvlabs-skeleton/`
-(relative paths only). The plan, decisions and data formats are in `SPEC.md`; the shared rules are in `docs/CONVENTIONS.md`.
+Pip, a lab flask with a face, is the mascot, with voice and soft sounds. Plain HTML/CSS/JS, no build step, GitHub Pages at https://skeleton.rvlabs.app/
+(`CNAME`; relative paths only). The plan, decisions and data formats are in `SPEC.md`; the shared rules are in `docs/CONVENTIONS.md`.
 The shared parts are the RV Labs kit in `kit/` (`docs/KIT.md`): the skeleton is where the kit is written; apps get copies through `scripts/sync.mjs`.
 
 ## Files
@@ -39,5 +39,7 @@ The shared parts are the RV Labs kit in `kit/` (`docs/KIT.md`): the skeleton is 
 - Tooling is Node and Google Chrome only: no uv, no Python tools.
 - Commits use the GitHub noreply email (repo-local git config), never a work address.
 - Releases: `node kit/tools/release.mjs --patch|--minor --note "…"` bumps `VERSION`, `CACHE` and the CHANGELOG in one go.
+- Every app lives at `https://<subdomain>.rvlabs.app/` (`docs/CONVENTIONS.md` § 2): `node scripts/subdomain.mjs <app>` moves one or claims a new one.
+  Moving an address strands the data players saved at the old one: no migration, by decision.
 - `.github/workflows/kit-update.yml` is the template every app gets (`node scripts/sync.mjs --workflow <app>`); here it finds nothing to do.
   `scripts/kit-update.mjs` is what it runs. Never add an app-specific change to it.

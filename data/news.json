@@ -1,5 +1,16 @@
 [
   {
+    "id": 6,
+    "version": "0.7.1",
+    "date": "2026-12-07",
+    "emoji": "🏠",
+    "text": {
+      "es": "Pip estrena dirección: skeleton.rvlabs.app. Lo guardado en la dirección antigua se queda allí.",
+      "ca": "En Pip estrena adreça: skeleton.rvlabs.app. El que tenies desat a l’adreça antiga es queda allà.",
+      "en": "Pip has a new address: skeleton.rvlabs.app. What you saved at the old address stays there."
+    }
+  },
+  {
     "id": 5,
     "version": "0.7.0",
     "date": "2026-12-07",

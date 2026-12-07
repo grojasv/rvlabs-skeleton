@@ -10,7 +10,7 @@
 import { readFileSync, existsSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { verify as verifyKit, manifest as kitManifest, KIT_DIR } from '../kit/tools/check.mjs';
-import { load as loadAppJson, problems as appJsonProblems, compare as appJsonCompare, labelWidth, LABEL_MAX } from '../kit/tools/app-json.mjs';
+import { load as loadAppJson, problems as appJsonProblems, compare as appJsonCompare, labelWidth, LABEL_MAX, address } from '../kit/tools/app-json.mjs';
 import { checkIcons } from '../kit/tools/icons.mjs';
 import { switchProblems, detectProblems } from '../kit/tools/langs.mjs';
 import { bubbleProblems } from '../kit/tools/bubble.mjs';
@@ -29,7 +29,8 @@ const read = (f) => (has(f) ? readFileSync(join(dir, f), 'utf8') : '');
 const ls = (d, re) => (has(d) && statSync(join(dir, d)).isDirectory() ? readdirSync(join(dir, d)).filter((f) => re.test(f)).map((f) => (d === '.' ? f : `${d}/${f}`)) : []);
 const html = read('index.html');
 const ogUrl = html.match(/property="og:url" content="([^"]+)"/)?.[1] || '';
-const repo = ogUrl.match(/github\.io\/([^/]+)\//)?.[1] || basename(realpathSync(dir));
+// The repo name: app.json's id, else the old address in og:url, else the folder's name.
+const repo = (() => { try { return JSON.parse(read('app.json')).id; } catch { return null; } })() || ogUrl.match(/github\.io\/([^/]+)\//)?.[1] || basename(realpathSync(dir));
 const hubLayout = has('shared/app.js') || has('games');
 const coreFile = ['app.js', 'shared/app.js'].find(has);
 const core = coreFile ? read(coreFile) : '';
@@ -314,8 +315,33 @@ check('og-tags', 'safe', 'og and twitter tags', () => {
   const miss = need.filter((p) => !html.includes(`property="${p}"`));
   if (!/name="twitter:card" content="summary_large_image"/.test(html)) miss.push('twitter:card');
   const img = meta(/property="og:image" content="([^"]+)"/) || '';
-  if (img && !img.startsWith(`https://grojasv.github.io/${repo}/icons/og.png`)) miss.push(`og:image is ${img}`);
+  const home = appJson.json?.url || `https://grojasv.github.io/${repo}/`;
+  if (img && !img.startsWith(`${home}icons/og.png`)) miss.push(`og:image is ${img}, not ${home}icons/og.png`);
   return miss.length ? FAIL(miss.join(', ')) : PASS('all, og:image absolute');
+});
+// The address (kit 1.5.1, docs/CONVENTIONS.md § 2): every app at https://<subdomain>.rvlabs.app/, CNAME on its branch, the old
+// github.io address nowhere but in history. Behaviour: moving an app strands what its players saved at the old address.
+check('address', 'behaviour', 'the app lives at https://<subdomain>.rvlabs.app/ (app.json subdomain and url, CNAME, no old address left)', () => {
+  const j = appJson.json;
+  if (!j) return FAIL('no app.json');
+  if (!j.subdomain) return FAIL(`no subdomain in app.json: still at ${j.url}. node scripts/subdomain.mjs ${dir} (from the skeleton) moves it`);
+  const want = address(j.subdomain), host = new URL(want).host, bad = [];
+  if (j.url !== want) bad.push(`app.json url is ${j.url}`);
+  const cname = has('CNAME') ? read('CNAME').trim() : null;
+  if (cname !== host) bad.push(`CNAME is ${cname == null ? 'missing' : `"${cname}"`}`);
+  const old = new RegExp(`github\\.io\\\\?/${repo}(?![\\w-])`);
+  const skip = new Set([...SKIP_DIRS].filter((d) => d !== 'docs'));
+  const stale = (function walk(d) {
+    return readdirSync(join(dir, d), { withFileTypes: true }).flatMap((e) => {
+      if (e.name.startsWith('.')) return [];
+      const p = d === '.' ? e.name : `${d}/${e.name}`;
+      if (e.isDirectory()) return (skip.has(e.name) && d === '.') || e.name === 'node_modules' ? [] : walk(p);
+      if (/(^|\/)CHANGELOG\.md$/.test(p) || p === 'data/news.json' || !/\.(html|css|m?js|json|webmanifest|md|txt|ya?ml)$/.test(e.name)) return [];
+      return old.test(read(p)) ? [p] : [];
+    });
+  })('.');
+  if (stale.length) bad.push(`the old address still in ${stale.join(', ')}`);
+  return bad.length ? FAIL(bad.join('; ')) : PASS(want);
 });
 check('og-image', 'safe', 'icons/og.png is 1200 × 630', () => { const s = pngSize('icons/og.png'); return s === '1200x630' ? PASS(s) : FAIL(s ? s : 'missing'); });
 check('manifest', 'safe', 'manifest: names, relative start, standalone, icons, maskable', () => {

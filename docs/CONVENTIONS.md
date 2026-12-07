@@ -33,11 +33,28 @@ All in `index.html`, the manifest and `icons/`. `scripts/validate.mjs` checks ea
   short word (section 8, "The name under the icon").
 - `theme-color`: a light and a dark value, each with its `media` query.
 - Link preview: `icons/og.png` (1200×630) from `scripts/og.mjs`, plus `og:type`, `og:url`, `og:title` (the same as `<title>`), `og:description`
-  (English), `og:image` (absolute: `https://grojasv.github.io/<repo>/icons/og.png`), `og:image:width`, `og:image:height` and
+  (English), `og:image` (absolute: `https://<subdomain>.rvlabs.app/icons/og.png`), `og:image:width`, `og:image:height` and
   `twitter:card` = `summary_large_image`. When the card changes, add or bump `?v=2` on `og:image`, so chat apps fetch it again.
 - Manifest: `name`, `short_name`, `description`, `start_url` and `scope` `./`, `display: standalone`, colours, and the icon list `kit/tools/icons.mjs`
   writes: a 192 and a 512 icon, a 192 and a 512 maskable icon of their own, and `icon.svg`.
-- Relative paths only: the app lives at `https://grojasv.github.io/<repo>/`.
+- Relative paths only. The app is served from the root of its own address, but a local server, a test or a hub page in `games/quiz/`
+  may not be: every path is relative to the page (`icons/icon.svg`, `./`), and the manifest's `start_url`, `scope` and `id` are `./`.
+- **The address: `https://<subdomain>.rvlabs.app/`** (decided 2026-12-07; before, every app lived at `https://grojasv.github.io/<repo>/`).
+  `<subdomain>` is the name under the icon (`app.json` `short`) in lower-case ASCII: gym-coach → `gym`, padel-score → `padel`,
+  school-menu → `menu`, laboratorio-mellis → `mellis`, economics-game → `economia`, heladero-loco → `heladero`, bitacora → `bitacora`,
+  cami-a-lluc → `lluc`, rvlabs-skeleton → `skeleton`. `app.json` holds it (`subdomain`, and `url` = the address); the `CNAME` file at the
+  repo's root names the host, and GitHub Pages, published from the `main` branch, serves the app there. `validate.mjs` and the audit's
+  `address` check want all three to agree and the old `grojasv.github.io/<repo>` nowhere but in `CHANGELOG.md` and `data/news.json`.
+  - **Done once, for good: do not redo it.** DNS (at the registrar of rvlabs.app) has a wildcard `*.rvlabs.app CNAME grojasv.github.io`,
+    plus the apex and `www` for the website; `rvlabs.app` is a **verified domain** on the grojasv GitHub account, so only grojasv's repos
+    can claim a subdomain of it. A new subdomain needs **no DNS work**: only the repo's `CNAME` file and its Pages setting.
+  - **One command claims it**, from the skeleton's folder: `node scripts/subdomain.mjs ../<app>`. It writes the files (app.json,
+    CNAME and every place that repeats the address), then, once they are pushed, sets the Pages domain, waits for the certificate,
+    enforces HTTPS, sets the repo's homepage and checks the live site. It is safe to run again; it carries on where it stopped.
+  - **Moving an app's address strands what players saved at the old one.** A new address is a new origin to the phone: its
+    `localStorage`, caches and service worker start empty, and an icon installed from the old address keeps pointing there (GitHub
+    redirects it to the new address, where the app starts fresh). There is no migration, by decision; a player who cares exports a
+    backup at the old address before the move and imports it at the new one. Pick the subdomain once.
 - Footer: a small, quiet `RV Labs` link to https://rvlabs.app/ next to the version line. It never competes with the app.
 
 ## 3. Mascot intro
@@ -294,7 +311,7 @@ checks the file and every place below, `--write` rewrites those places (only the
   "description": "Nova, la estrella, te enseña las constelaciones carta a carta.",
   "langs": ["es", "ca", "en"], "lang": "es",
   "colors": { "light": "#fff4f8", "dark": "#22101a", "theme": "#c2185b", "og": "#c2185b", "ogInk": "#ffffff" },
-  "url": "https://grojasv.github.io/star-cards/", "repo": "https://github.com/grojasv/star-cards",
+  "subdomain": "stars", "url": "https://stars.rvlabs.app/", "repo": "https://github.com/grojasv/star-cards",
   "birthday": "12-05",
   "shelf": { "blurb": "Nova, a star with a plan, teaches you the constellations card by card.", "wide": [false, false] },
   "costume": { "…": "KIT.md, season.js" }
@@ -312,10 +329,11 @@ checks the file and every place below, `--write` rewrites those places (only the
 | `description` | yes | one sentence in the default language | `<meta name="description">`, manifest `description` |
 | `langs`, `lang` | yes | the languages the app has (the switch always shows them as CA · ES · EN), and the source language of its content: `<html lang>` before the script runs. Neither decides the first open: the phone does, else English (section 4) | `<html lang>`, manifest `lang`, README `▶ Play` line |
 | `colors` | yes | `light`, `dark` (theme-color); `theme` (manifest); `background` (default `light`); `og`, `ogInk` (link preview, default `theme`, white); `icon` (the flat colour of the icon tile, default `theme`); `ink` (the mascot's outline colour: the icon's thicker outline). `#rrggbb` | head, manifest, `og.mjs`, `make-icons.mjs` |
-| `url`, `repo` | yes | the live URL (ending in `/`), the GitHub repo | `og:url`, `og:image`, README |
+| `subdomain` | no (the audit wants it) | the app's address is `https://<subdomain>.rvlabs.app/` (section 2): a DNS label, usually `short` in lower-case ASCII, not `www`. Kit 1.5.1 | `CNAME`, and `url` must be that address |
+| `url`, `repo` | yes | the live URL (ending in `/`: `https://<subdomain>.rvlabs.app/`), the GitHub repo | `og:url`, `og:image`, README, the share card's link |
 | `prefix` | no | the `localStorage` prefix. Default `id`; an older app keeps its own | `const STORE`, the kit, the backup |
 | `birthday` | no | `MM-DD`, the day the app first went live | the party hat (`Kit.season`) |
-| `shelf` | no | `blurb` (default `pitch`), `color` (default `colors.theme`), `host` (default `mascot`), `wide` ([shot 1, shot 2] landscape), `hidden` | rvlabs.app's `projects.js`, via `scripts/shelf.mjs` |
+| `shelf` | no | `blurb` (default `pitch`), `color` (default `colors.theme`), `host` (default `mascot`), `wide` ([shot 1, shot 2] landscape), `hidden` | rvlabs.app's `projects.js` (with `url`, 1.5.1), via `scripts/shelf.mjs` |
 | `seasons` | no | `false` turns costumes off; `{ "skip": ["summer"] }` leaves some out | `Kit.season` |
 | `costume` | no | where the costumes go on the mascot (one object, or a list for several heads) | `Kit.season`, `kit/tools/costumes.mjs` |
 | `backup` | no | `{ "keys": [...] }` only these, `{ "skip": [...] }` never these | `Kit.backup` |
@@ -326,7 +344,7 @@ checks the file and every place below, `--write` rewrites those places (only the
 Generated places carry markers, `<!-- app.json: generated … -->` … `<!-- /app.json -->`: the head tags (theme-color, title, description, og and
 twitter tags) and the README header (`<h1>`, pitch, `▶ Play` line). Edit `app.json`, then `--write`; never edit inside the markers.
 The rest is checked in place: `<html lang>`, the intro's `data-id`, the manifest's names, description, language and colours, `const ID`,
-`const STORE` and `const NAME` in `app.js`, the cache prefix in `sw.js` and the `package.json` name.
+`const STORE` and `const NAME` in `app.js`, the cache prefix in `sw.js` and the `package.json` name. With a `subdomain`, `--write` also writes `CNAME`.
 
 
 ## 14. Sound, share cards and kit updates

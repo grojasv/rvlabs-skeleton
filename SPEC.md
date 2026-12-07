@@ -16,7 +16,7 @@ For the skeleton:
 | Topic | Decision |
 |---|---|
 | Audience | Public GitHub template, with a live demo. No accounts; all data stays on the phone. |
-| Repo | `grojasv/rvlabs-skeleton` → `https://grojasv.github.io/rvlabs-skeleton/`. Public, Pages from `main`. |
+| Repo | `grojasv/rvlabs-skeleton` → `https://skeleton.rvlabs.app/`. Public, Pages from `main`. |
 | Languages | ES / CA / EN, choice remembered. **ES is the source.** |
 | Mascot | **Pip**, a round lab flask with a face and a blue cork, the RV Labs house mascot. Poses: idle, cheer, think, oops. |
 | Style | A bright lab notebook: graph paper, DOS blue, yellow and cyan from rvlabs.app, ink outlines, offset shadows. Light and dark. |

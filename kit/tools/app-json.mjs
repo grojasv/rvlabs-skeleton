@@ -5,10 +5,11 @@
 //   manifest      name, short_name, description, lang, background_color, theme_color
 //   README.md     the marked region <!-- app.json --> … <!-- /app.json -->: the <h1>, the pitch and the ▶ Play line
 //   app.js        const ID, const STORE, const NAME (when the app has them), sw.js CACHE prefix, package.json name
+//   CNAME         <subdomain>.rvlabs.app, when app.json has a subdomain (1.5.1): GitHub Pages serves the app at that address
 //   node kit/tools/app-json.mjs [app folder] [--write] [--json]
 // --write rewrites those generated spots from app.json (only them: never free text). The first --write also puts the
 // markers in, replacing the tags it finds. The app folder defaults to the one that holds this kit.
-//   import { load, schema, problems, expected, compare, write, labelWidth, LABEL_MAX } from './app-json.mjs'
+//   import { load, schema, problems, expected, compare, write, labelWidth, LABEL_MAX, DOMAIN, address, foldSubdomain, subdomainProblem } from './app-json.mjs'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +43,22 @@ export function labelWidth(s) {
   return Math.round(w * 12 * 10) / 10;
 }
 
+// ---------- the app's address (1.5.1) ----------
+// Every app lives at https://<subdomain>.rvlabs.app/ (docs/CONVENTIONS.md § 2 in the skeleton). DNS has one wildcard for
+// *.rvlabs.app and the domain is verified on the owner's GitHub account, so a subdomain needs only the repo's CNAME file and
+// its Pages setting (the skeleton's scripts/subdomain.mjs does both).
+export const DOMAIN = 'rvlabs.app';
+export const address = (sub) => `https://${sub}.${DOMAIN}/`;
+// The name under the icon folded to a DNS label: "Menú" → "menu", "Economía" → "economia".
+export const foldSubdomain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/[\s_.]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 63);
+// null when the label is one an app can take, else why not.
+export function subdomainProblem(v) {
+  if (typeof v !== 'string' || !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(v)) return `"${v}" is not a DNS label (a to z, 0 to 9 and dashes, not at the ends, 63 at most)`;
+  if (['www', 'api', 'mail'].includes(v)) return `"${v}" is reserved for the website`;
+  return null;
+}
+
 // ---------- the schema: [field, required, check, what it is] ----------
 export const schema = [
   ['id', true, (v) => /^[a-z][a-z0-9-]*$/.test(v || ''), 'the repo name, kebab-case: URL, cache name, intro key'],
@@ -55,7 +72,8 @@ export const schema = [
   ['lang', true, (v, j) => LANGS.includes(v) && (j.langs || []).includes(v), 'the source language of the content, <html lang> before the script runs (one of langs; the first open follows the phone, kit 1.5)'],
   ['colors', true, (v) => isObj(v) && ['light', 'dark', 'theme'].every((k) => HEX.test(v[k] || '')) && ['background', 'og', 'ogInk', 'icon', 'ink'].every((k) => v[k] == null || HEX.test(v[k])),
     '{ light, dark: theme-color; theme: manifest theme_color; background: manifest background_color (default light); og, ogInk: link preview (default theme, #ffffff); icon: the flat colour of the icon tile (default theme); ink: the mascot\'s outline colour, for the icon\'s thicker outline } as #rrggbb'],
-  ['url', true, (v) => /^https:\/\/[^\s]+\/$/.test(v || ''), 'the live URL, ending in /'],
+  ['subdomain', false, (v) => !subdomainProblem(v), `the app's address is https://<subdomain>.${DOMAIN}/ (1.5.1): lower-case ASCII, usually the name under the icon ("gym", "menu"); written to CNAME`],
+  ['url', true, (v, j) => /^https:\/\/[^\s]+\/$/.test(v || '') && (j.subdomain == null || v === address(j.subdomain)), 'the live URL, ending in /: https://<subdomain>.rvlabs.app/ when subdomain is set'],
   ['repo', true, (v) => /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(v || ''), 'the GitHub repo URL'],
   ['prefix', false, (v) => /^[a-z][a-z0-9.-]*$/.test(v || ''), 'the localStorage prefix. Default: id (an older app keeps its own)'],
   ['birthday', false, (v) => /^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v || ''), 'MM-DD: the party hat day (kit/season.js)'],
@@ -139,10 +157,10 @@ export function manifestFields(j) {
   const d = derived(j);
   return { name: d.title, short_name: d.short, description: j.description, lang: j.lang, background_color: d.background, theme_color: j.colors.theme };
 }
-// The shelf entry rvlabs.app keeps in projects.js.
+// The shelf entry rvlabs.app keeps in projects.js. url (1.5.1): the app's address, so the website links there and reads its news from there.
 export function shelf(j) {
   const s = j.shelf || {};
-  const out = { id: j.id, name: j.name, host: s.host || j.mascot, blurb: s.blurb || j.pitch, color: s.color || j.colors.theme, langs: j.langs.map((l) => l.toUpperCase()).join(' ') };
+  const out = { id: j.id, name: j.name, url: j.url, host: s.host || j.mascot, blurb: s.blurb || j.pitch, color: s.color || j.colors.theme, langs: j.langs.map((l) => l.toUpperCase()).join(' ') };
   if (s.wide) out.wide = s.wide;
   return out;
 }
@@ -180,6 +198,9 @@ export function compare(dir, j) {
   if (sw != null) { const cache = sw.match(/const CACHE = ['"]([^'"]+)['"]/)?.[1] || ''; add('sw.js CACHE prefix', `${j.id}-`, cache.slice(0, j.id.length + 1)); }
   const pkg = read(dir, 'package.json');
   if (pkg != null) { try { add('package.json name', j.id, JSON.parse(pkg).name); } catch { add('package.json name', j.id, null); } }
+  // GitHub Pages reads the custom domain from CNAME on the published branch: one line, the host alone.
+  const cname = read(dir, 'CNAME');
+  if (j.subdomain != null || cname != null) add('CNAME', j.subdomain != null ? new URL(address(j.subdomain)).host : null, cname == null ? null : cname.trim());
   return out;
 }
 
@@ -231,6 +252,7 @@ export function write(dir, j) {
   if (sw != null) save('sw.js', sw, sw.replace(/const CACHE = (['"])[a-z][\w-]*?-(\d+\.\d+\.\d+)\1/, `const CACHE = $1${j.id}-$2$1`));
   const pkg = read(dir, 'package.json');
   if (pkg != null) { const p = JSON.parse(pkg); if (p.name !== j.id) { p.name = j.id; save('package.json', pkg, `${JSON.stringify(p, null, 2)}\n`); } }
+  if (j.subdomain != null) save('CNAME', read(dir, 'CNAME'), `${new URL(address(j.subdomain)).host}\n`);
   return changed;
 }
 

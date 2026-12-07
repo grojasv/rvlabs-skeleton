@@ -32,7 +32,7 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 | `kit.css` | The styles of all of the above, `--kit-rim` (1.4): the mascot's thin warm rim for a dark background, and the language switch (`.kit-langs`, 1.5), the speech bubble (`.kit-bubble`, 1.5). |
 | `VERSION`, `MANIFEST.json` | The kit's version and a SHA-256 for every file. |
 | `tools/check.mjs` | Checks that `kit/` is an untouched copy (the app's CI runs it). |
-| `tools/app-json.mjs` | Checks `app.json` and every place that repeats it; `--write` rewrites those places. |
+| `tools/app-json.mjs` | Checks `app.json` and every place that repeats it; `--write` rewrites those places (`CNAME` too, since 1.5.1). |
 | `tools/costumes.mjs` | A contact sheet of the mascot in every costume and pose, light and dark, to tune the costume anchors. |
 | `tools/icons.mjs` | The app's icons and its portrait (1.4), drawn from the mascot the same way in every app: `npm run icons`. |
 | `tools/langs.mjs` | The language rule as a check (1.5): no language buttons or switch styles of the app's own, no `fallback`. Used by `validate.mjs` and the audit. |
@@ -654,7 +654,7 @@ the app's GitHub settings check that Actions may run (Settings → Actions → G
 
 One small file at the app's root that says what the app is. The schema and its checks are in [CONVENTIONS.md § 13](CONVENTIONS.md#13-appjson);
 `node kit/tools/app-json.mjs` checks it and every place that repeats it, `--write` rewrites those places (marked regions in `index.html`
-and `README.md`, the manifest's names and colours, the intro's `data-id`). `scripts/og.mjs`, `scripts/make-icons.mjs` and `scripts/new-app.mjs`
+and `README.md`, the manifest's names and colours, the intro's `data-id`, and `CNAME` when `app.json` has a `subdomain`, 1.5.1). `scripts/og.mjs`, `scripts/make-icons.mjs` and `scripts/new-app.mjs`
 read it; `scripts/shelf.mjs` in the skeleton prints the rvlabs.app shelf (`projects.js`) from the apps' `app.json` files.
 
 **Accepted differences.** `accept` maps an audit check id to a one-line reason, for a difference from the conventions the owner has
@@ -895,6 +895,36 @@ whose tap area already reaches the links and buttons around it (two lines of lin
 more room, and the footer is the kit's; the result says how many.
 `--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
 making the control look different unless you mean to.
+
+## Upgrading from 1.5.0 to 1.5.1
+
+Every app moves to its own address, `https://<subdomain>.rvlabs.app/` (decided 2026-12-07, [CONVENTIONS.md § 2](CONVENTIONS.md#2-browser-facing-conventions)).
+**Installed by itself, and it changes nothing on its own:** the kit only learns the new `app.json` field. The move is one command per app.
+
+| Where | What 1.5.1 changes | What an app does |
+|---|---|---|
+| tools/app-json.mjs | A new optional field, `subdomain` (a DNS label, not `www`). With it, `url` must be `https://<subdomain>.rvlabs.app/` and `CNAME` must hold `<subdomain>.rvlabs.app` (`--write` writes it). Exports `address`, `foldSubdomain` and `subdomainProblem`. `shelf()` adds `url` to the entry, so `scripts/shelf.mjs` gives rvlabs.app each app's address. | Nothing until it moves. |
+| scripts/subdomain.mjs (skeleton) | The move, for one app, safe to run again. | Below. |
+| scripts/audit.mjs (skeleton) | New check `address` (behaviour): `subdomain`, `url` and `CNAME` agree, and no file but `CHANGELOG.md` and `data/news.json` names `grojasv.github.io/<repo>`. `og-tags` wants `og:image` under `app.json` `url`. | Fails until the app has moved. |
+
+**Moving an app**, one at a time, after the kit-update workflow (or `node scripts/sync.mjs ../<app>`) has brought kit 1.5.1 in:
+1. In the app: `git pull --rebase`, a clean tree.
+2. From the skeleton: `node scripts/subdomain.mjs ../<app> --dry-run`, then without `--dry-run`. It writes `app.json` (`subdomain`,
+   `url`), runs the app's `node kit/tools/app-json.mjs --write` (`CNAME`, `og:url`, `og:image`, the README's ▶ Play line), and puts
+   the new address wherever the old one was written in the app's tracked files (the `og:url` check in its own `scripts/validate.mjs`,
+   the share tests, `SPEC.md`, `docs/`, `package.json` scripts, a fallback URL in code). It lists what it left alone: `CHANGELOG.md`
+   and `data/news.json` (history), other apps' addresses, comments that name `grojasv.github.io`, and words like "served under
+   `/<repo>/`" in `CLAUDE.md` or `docs/`: fix those by hand. A path that depends on `/<repo>/` (an absolute path in a page or in
+   `sw.js`, a manifest `start_url` that is not relative) is a failure: fix it first.
+3. In the app: `npm test`, a release (`node kit/tools/release.mjs --patch --note "New address: https://<sub>.rvlabs.app/ …"`, a line
+   in `data/news.json` if players should hear it), **one commit with everything, `CNAME` included, and push.**
+4. From the skeleton, the same command again: it finds `CNAME` on the branch, sets the Pages domain, waits for the certificate (exit 3
+   and "run this again" when it is slow), enforces HTTPS, sets the repo's homepage and checks the site live. Exit 0 means done.
+5. `node scripts/audit.mjs ../<app>`: `address` passes.
+
+The order matters only a little: pushing `CNAME` on a branch-published site is enough for GitHub to take the domain (see the note in
+[CONVENTIONS.md § 2](CONVENTIONS.md#2-browser-facing-conventions)); step 4 makes sure of it and does the rest. Never set the domain
+through the API before the `CNAME` file is on the branch: the next push without it would take the domain away again.
 
 ## Upgrading from 1.4.0 to 1.5.0
 

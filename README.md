@@ -6,7 +6,7 @@
 <p align="center">The starting point for every RV Labs app, hosted by Pip, a lab flask with a face.</p>
 
 <p align="center">
-  <a href="https://grojasv.github.io/rvlabs-skeleton/"><b>▶ Play</b></a>
+  <a href="https://skeleton.rvlabs.app/"><b>▶ Play</b></a>
   &nbsp;·&nbsp; ES · CA · EN
   &nbsp;·&nbsp; installs on your phone
 </p>

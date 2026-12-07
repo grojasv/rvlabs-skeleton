@@ -5,14 +5,17 @@
 // - one version in app.js, CHANGELOG.md and the service worker's cache name; one id for storage, intro and cache
 // - every file in the service worker's SHELL exists, and every file index.html loads is in SHELL
 // - index.html has the tags in docs/CONVENTIONS.md, icons/og.png is 1200 × 630, and the icons are the ones kit/tools/icons.mjs makes
+// - the address (kit 1.5.1): app.json url is https://<subdomain>.rvlabs.app/, og:url and CNAME agree, and no file still names the
+//   app's old github.io address (CHANGELOG.md and data/news.json are history and may)
 // - the language switch is the kit's (no data-lang buttons or .langs styles of the app's own) and the first open follows the phone (kit 1.5)
 // - the speech bubble is the kit's (.kit-bubble with data-tail; no tail, outline or shadow of the app's own) (kit 1.5)
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkIcons } from '../kit/tools/icons.mjs';
 import { langProblems } from '../kit/tools/langs.mjs';
 import { bubbleProblems } from '../kit/tools/bubble.mjs';
+import { address } from '../kit/tools/app-json.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
@@ -118,7 +121,7 @@ for (const f of dataFiles) if (!shell.includes(`data/${f}`)) err(`data/${f} is n
 
 // ---------- index.html: browser-facing conventions ----------
 const tag = (re, what) => { const m = html.match(re); if (!m) err(`index.html: no ${what}`); return m?.[1]; };
-if (/(?:src|href)="\//.test(html)) err('index.html: an absolute path (/…): use relative paths, the app lives under /<repo>/');
+if (/(?:src|href)="\//.test(html)) err('index.html: an absolute path (/…): use relative paths (the app is served from the root of its own address, but a local server or a test may not be)');
 tag(/<html lang="(es|ca|en)"/, '<html lang> set to the source language (app.json lang)');
 tag(/name="viewport" content="[^"]*viewport-fit=cover/, 'viewport with viewport-fit=cover (safe areas)');
 const title = tag(/<title>([^<]+)<\/title>/, '<title>');
@@ -131,7 +134,25 @@ tag(/<link rel="icon" href="(icons\/[\w-]+\.png)" type="image\/png"/, 'PNG favic
 tag(/<link rel="apple-touch-icon" href="([^"]+)">/, 'apple-touch-icon');
 tag(/<link rel="manifest" href="(manifest\.webmanifest)">/, 'manifest link');
 const ogUrl = tag(/<meta property="og:url" content="(https:\/\/[^"]+\/)">/, 'og:url');
-if (ogUrl && ogUrl !== `https://grojasv.github.io/${ID}/`) err(`index.html: og:url ${ogUrl} != https://grojasv.github.io/${ID}/`);
+// ---------- the address: https://<subdomain>.rvlabs.app/ (docs/CONVENTIONS.md § 2) ----------
+const appJson = json('app.json');
+if (!appJson.subdomain) err('app.json: no subdomain: every app lives at https://<subdomain>.rvlabs.app/ (node ../rvlabs-skeleton/scripts/subdomain.mjs .)');
+else {
+  if (appJson.url !== address(appJson.subdomain)) err(`app.json: url ${appJson.url} != ${address(appJson.subdomain)}`);
+  const cname = existsSync(join(root, 'CNAME')) ? read('CNAME').trim() : null;
+  if (cname !== new URL(address(appJson.subdomain)).host) err(`CNAME: ${cname == null ? 'missing' : `"${cname}"`}, must be ${new URL(address(appJson.subdomain)).host} (node kit/tools/app-json.mjs --write)`);
+}
+if (ogUrl && ogUrl !== appJson.url) err(`index.html: og:url ${ogUrl} != app.json url ${appJson.url}`);
+// The old address, https://grojasv.github.io/<id>/, only in history. Built here, so this file does not name it itself.
+const oldAddress = new RegExp(`github\\.io(?:\\\\?/)${ID}(?![\\w-])`);
+(function sweep(d) {
+  for (const e of readdirSync(join(root, d))) {
+    const p = d ? `${d}/${e}` : e;
+    if (e.startsWith('.') || ['node_modules', 'kit', 'raw', 'speech', 'icons'].includes(e) || p === 'CHANGELOG.md' || p === 'data/news.json') continue;
+    if (statSync(join(root, p)).isDirectory()) sweep(p);
+    else if (/\.(html|css|m?js|json|webmanifest|md|txt|ya?ml)$/.test(e) && oldAddress.test(read(p))) err(`${p}: still names the old address github.io/${ID}/: the app lives at ${appJson.url}`);
+  }
+})('');
 tag(/<meta property="og:type" content="(website)">/, 'og:type website');
 if (tag(/<meta property="og:title" content="([^"]+)">/, 'og:title') !== title) err('index.html: og:title must match <title>');
 tag(/<meta property="og:description" content="([^"]+)">/, 'og:description');

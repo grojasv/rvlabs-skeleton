@@ -61,3 +61,11 @@ How to adopt it, module by module: [KIT.md](KIT.md).
 node scripts/audit.mjs ../padel-score          # one line per check: PASS, FAIL or N/A, tagged safe or behaviour
 node scripts/audit.mjs ../padel-score --json   # the same, for a script
 ```
+
+## Move an app to its own address
+```bash
+node scripts/subdomain.mjs ../padel-score --dry-run   # what it would write and what depends on the old /padel-score/ path
+node scripts/subdomain.mjs ../padel-score             # writes app.json, CNAME and every copy of the address; commit, release, push
+node scripts/subdomain.mjs ../padel-score             # again: Pages domain, certificate, HTTPS, homepage, the live check
+```
+The rule and the one-time DNS facts: [CONVENTIONS.md § 2](CONVENTIONS.md#2-browser-facing-conventions).

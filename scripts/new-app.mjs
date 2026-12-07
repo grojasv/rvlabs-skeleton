@@ -2,6 +2,7 @@
 //   node scripts/new-app.mjs --id star-cards --name "Star Cards" --mascot Nova [options]
 // Options (all optional):
 //   --short "Stars"      the name under the icon on a phone: one short word (default: the name, when it is short enough)
+//   --subdomain stars    the app's address, https://<subdomain>.rvlabs.app/ (default: --short in lower-case ASCII, "Menú" → menu)
 //   --prefix stars       the localStorage prefix (default: the id; only an older app moving in keeps its own)
 //   --color "#c2185b"    the app's main colour: buttons, brand, icon background, link preview (default: DOS blue)
 //   --ink "#ffffff"      a readable colour on --color, for the link preview (default: yellow)
@@ -19,7 +20,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync, rmSync, existsSync 
 import { execFileSync } from 'node:child_process';
 import { join, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { labelWidth, LABEL_MAX } from '../kit/tools/app-json.mjs';
+import { labelWidth, LABEL_MAX, address, foldSubdomain, subdomainProblem } from '../kit/tools/app-json.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -27,7 +28,7 @@ const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[
 const dry = argv.includes('--dry');
 const die = (m) => { console.error(`new-app: ${m}`); process.exit(1); };
 
-const OLD = { id: 'rvlabs-skeleton', name: 'RV Labs Skeleton', short: 'Skeleton', mascot: 'Pip', color: '#0000a8', ink: '#fefe54', light: '#eef3ff', dark: '#0b0b3d', port: '8770' };
+const OLD = { id: 'rvlabs-skeleton', name: 'RV Labs Skeleton', short: 'Skeleton', subdomain: 'skeleton', mascot: 'Pip', color: '#0000a8', ink: '#fefe54', light: '#eef3ff', dark: '#0b0b3d', port: '8770' };
 const NEW = {
   id: opt('id'), name: opt('name'), mascot: opt('mascot'),
   color: opt('color', OLD.color).toLowerCase(), ink: opt('ink', OLD.ink).toLowerCase(),
@@ -35,6 +36,7 @@ const NEW = {
 };
 NEW.short = opt('short', NEW.name);
 NEW.prefix = opt('prefix', NEW.id);
+NEW.subdomain = opt('subdomain', foldSubdomain(NEW.short));
 NEW.pitch = opt('pitch', `${NEW.name}, hosted by ${NEW.mascot}.`);
 NEW.description = opt('description', `${NEW.name}, con ${NEW.mascot}.`);
 if (!NEW.id || !NEW.name || !NEW.mascot) die('needs --id, --name and --mascot (see the top of this file)');
@@ -45,6 +47,9 @@ if (!/^\d{2,5}$/.test(NEW.port)) die('--port must be a number');
 if (/['"<>`\\]/.test(NEW.name + NEW.short + NEW.mascot)) die('names cannot contain quotes, < > or backslashes');
 // The name under the icon on a phone: one short word, or a launcher cuts it ("School Me…").
 if (labelWidth(NEW.short) > LABEL_MAX) die(`"${NEW.short}" is too long for the line under the icon on a phone: add --short with one short word ("Stars")`);
+// The address: https://<subdomain>.rvlabs.app/. scripts/subdomain.mjs in the skeleton claims it on GitHub after the first push.
+if (subdomainProblem(NEW.subdomain)) die(`--subdomain: ${subdomainProblem(NEW.subdomain)}`);
+if (NEW.subdomain === OLD.subdomain) die('--subdomain: "skeleton" is the skeleton\'s own address');
 if (/["<>\\]/.test(NEW.pitch + NEW.description)) die('--pitch and --description cannot contain double quotes, < > or backslashes');
 if (!existsSync(join(root, 'scripts', 'new-app.mjs')) || !readFileSync(join(root, 'app.js'), 'utf8').includes(`const ID = '${OLD.id}'`)) die('this is not a fresh copy of the skeleton');
 
@@ -59,7 +64,7 @@ function files(dir) {
   });
 }
 // Files that only make sense in the skeleton: the standard and the tools that apply it live there.
-const REMOVE = ['docs/CONVENTIONS.md', 'docs/NEW-APP.md', 'scripts/new-app.mjs', 'scripts/audit.mjs', 'scripts/sync.mjs', 'scripts/kit-update.mjs', 'scripts/shelf.mjs', 'docs/KIT.md'];
+const REMOVE = ['docs/CONVENTIONS.md', 'docs/NEW-APP.md', 'scripts/new-app.mjs', 'scripts/audit.mjs', 'scripts/sync.mjs', 'scripts/kit-update.mjs', 'scripts/shelf.mjs', 'scripts/subdomain.mjs', 'docs/KIT.md'];
 // Copied as they are: the kit-update workflow names the skeleton it updates from, and must stay the skeleton's, byte for byte.
 const KEEP = ['.github/workflows/kit-update.yml'];
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -84,6 +89,7 @@ edit(join(root, 'index.html'), (s) => s.replace(/<a class="brand" href="#\/">.*?
 edit(join(root, 'manifest.webmanifest'), (s) => s.replace(`"short_name": "${OLD.short}"`, `"short_name": "${NEW.short}"`));
 for (const f of all) {
   edit(f, (s) => s
+    .replace(new RegExp(`${OLD.subdomain}(\\\\?)\\.rvlabs(\\\\?)\\.app`, 'g'), `${NEW.subdomain}$1.rvlabs$2.app`) // the address, also as a regular expression in a test
     .replaceAll(OLD.name, NEW.name)
     .replaceAll(OLD.id, NEW.id)
     .replace(new RegExp(`\\b${escRe(OLD.mascot)}\\b`, 'g'), NEW.mascot)
@@ -105,7 +111,7 @@ const app = {
   pitch: NEW.pitch, description: NEW.description, langs: oldApp.langs, lang: oldApp.lang,
   // icon: the flat colour of the icon tile. ink: the mascot's outline colour (Pip's, until the new mascot is drawn).
   colors: { light: NEW.light, dark: NEW.dark, theme: NEW.color, og: NEW.color, ogInk: NEW.ink, icon: NEW.color, ink: oldApp.colors.ink },
-  url: `https://grojasv.github.io/${NEW.id}/`, repo: `https://github.com/grojasv/${NEW.id}`,
+  subdomain: NEW.subdomain, url: address(NEW.subdomain), repo: `https://github.com/grojasv/${NEW.id}`,
   ...(NEW.prefix !== NEW.id ? { prefix: NEW.prefix } : {}),
   birthday: today.slice(5),
   shelf: { blurb: NEW.pitch },
@@ -171,7 +177,8 @@ ${NEW.name} (${NEW.id}) is ready to make your own. Left to do by hand:
  5. Check the dark --brand colour in style.css (yellow now) and the intro layer's colours against your main colour.
  6. Fill in SPEC.md and the summary at the top of CLAUDE.md; README.md: the pitch, "What it does" and the image alt texts.
  7. \`npm run og\`, then \`npm run shots\` once the app has real screens (README images), and look at every PNG.
- 8. \`npm test\`, commit, create the GitHub repo ${NEW.id}, turn on Pages (main, root), and add the app to rvlabs-website
+ 8. \`npm test\`, commit, push to the GitHub repo ${NEW.id}, then claim the address from the skeleton's folder:
+    node scripts/subdomain.mjs <this folder>   (Pages on, ${NEW.subdomain}.rvlabs.app, the certificate, HTTPS, the live check). Add the app to rvlabs-website
     projects.js (\`node scripts/shelf.mjs <this folder>\` in the skeleton prints its entry). CI runs .github/workflows/test.yml;
     .github/workflows/kit-update.yml updates the kit by itself every day (Settings → Actions must allow it; run it once by hand).
  9. Give ${NEW.mascot} a jingle of its own: replace the placeholder in app.json "sound" (a new app never keeps the skeleton's

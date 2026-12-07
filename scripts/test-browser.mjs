@@ -650,7 +650,7 @@ await test('share: a card is a PNG of the asked size, not blank, with Pip drawn 
     assert.deepEqual(r.cut, [], 'nothing cut');
   }
   const r = await readCard(page, { title: { es: 'Hola', ca: 'Hola', en: 'Hello' }, value: '1' });
-  assert.match(r.text, /^Hola: 1\nJuega tú también en RV Labs Skeleton: https:\/\/grojasv\.github\.io\/rvlabs-skeleton\/$/, 'the text in the app\'s language, with the address');
+  assert.match(r.text, /^Hola: 1\nJuega tú también en RV Labs Skeleton: https:\/\/skeleton\.rvlabs\.app\/$/, 'the text in the app\'s language, with the address');
   assert.equal(r.name, 'rvlabs-skeleton-share.png');
 });
 for (const dark of [false, true]) await test('share: long text still fits (it wraps and shrinks, never cut), light and dark, with today\'s costume', { dark }, async (page) => {
@@ -685,7 +685,7 @@ await test('share: with no navigator.share (GitHub\'s Linux Chrome) Save downloa
   assert.match(await page.locator('.kit-sh-msg').innerText(), /Image saved and text copied/);
   const copied = await page.evaluate(() => window.__copied);
   assert.equal(copied.length, 1);
-  assert.match(copied[0], /^My lab with Pip: 1\/10 discoveries\n♨️ Steam\nPlay it too on RV Labs Skeleton: https:\/\/grojasv\.github\.io\/rvlabs-skeleton\/$/);
+  assert.match(copied[0], /^My lab with Pip: 1\/10 discoveries\n♨️ Steam\nPlay it too on RV Labs Skeleton: https:\/\/skeleton\.rvlabs\.app\/$/);
   assert.equal(await page.evaluate(async () => { const c = await Kit.share.card({ title: 'x' }); return Kit.share.send(c); }), 'saved', 'send() takes the same fallback');
 });
 await test('share: where the phone can share files, Share sends the PNG through navigator.share', {}, async (page) => {
@@ -705,7 +705,7 @@ await test('share: where the phone can share files, Share sends the PNG through 
   assert.equal(s.files.length, 1);
   assert.deepEqual(s.files[0].slice(0, 2), ['rvlabs-skeleton-share.png', 'image/png']);
   assert.ok(s.files[0][2] > 20000, 'a real image');
-  assert.match(s.text, /rvlabs-skeleton/);
+  assert.match(s.text, /skeleton\.rvlabs\.app/);
   await page.locator('dialog.kit-sheet').waitFor({ state: 'detached' });
   const text = await page.evaluate(async () => {
     window.__shared = [];
@@ -714,7 +714,7 @@ await test('share: where the phone can share files, Share sends the PNG through 
     return [await Kit.share.send(c), window.__shared[0]];
   });
   assert.equal(text[0], 'text', 'no file sharing: the text and the link');
-  assert.deepEqual([text[1].files, text[1].url], [[], 'https://grojasv.github.io/rvlabs-skeleton/']);
+  assert.deepEqual([text[1].files, text[1].url], [[], 'https://skeleton.rvlabs.app/']);
 });
 for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844, 160], [640, 360, 100]]) for (const dark of [false, true]) {
   await test('share sheet fits', { width, height, dark, text }, async (page) => {
@@ -753,8 +753,8 @@ await test('share (1.3.1): the invitation: "Play it too" by default, "Made with"
   await hub(page);
   await page.locator('.langs [data-lang=en]').click();
   const text = (o) => page.evaluate(async (x) => (await Kit.share.card({ title: 'Trip', value: '6', ...x })).text, o);
-  assert.match(await text({}), /\nPlay it too on RV Labs Skeleton: https:\/\/grojasv\.github\.io\/rvlabs-skeleton\/$/);
-  assert.match(await text({ invite: 'made' }), /\nMade with RV Labs Skeleton: https:\/\/grojasv\.github\.io\/rvlabs-skeleton\/$/);
+  assert.match(await text({}), /\nPlay it too on RV Labs Skeleton: https:\/\/skeleton\.rvlabs\.app\/$/);
+  assert.match(await text({ invite: 'made' }), /\nMade with RV Labs Skeleton: https:\/\/skeleton\.rvlabs\.app\/$/);
   assert.match(await text({ invite: { es: 'Hecho con {name}', ca: 'Fet amb {name}', en: 'Kept with {name}: {url}' } }), /\nKept with RV Labs Skeleton: https:/);
   assert.equal(await text({ invite: 'none' }), 'Trip: 6');
   await page.locator('.langs [data-lang=ca]').click();
