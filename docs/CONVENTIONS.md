@@ -11,7 +11,7 @@ This page replaces `docs/APP-CONVENTIONS.md` in rvlabs-website. The image script
 ## 1. README
 Reference: this repo's README. Same shape, same order, same HTML snippets:
 1. Centered mascot: `docs/mascot.svg`, made by `npm run icons` in the frame all the apps share (section 8). It must show on GitHub through `<img>`: no external CSS, no scripts.
-2. Centered `<h1>` with the name, a one-line pitch, then `▶ Play · ES · CA · EN · installs on your phone` (only the languages the app has, in the app's order).
+2. Centered `<h1>` with the name, a one-line pitch, then `▶ Play · CA · ES · EN · installs on your phone` (only the languages the app has, always in the order CA, ES, EN, like the switch).
 3. `docs/phones.png` from `npm run shots`: real screenshots at 390×844 (deviceScaleFactor 3), English UI, light theme, from a local copy.
    Two or three of the best screens, the mascot in at least one. Look at the PNGs before you commit them.
 4. `## What it does`: three to five bullets, one line each, bold lead-in. Check every claim against the code.

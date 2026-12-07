@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://skeleton.rvlabs.app/"><b>▶ Play</b></a>
-  &nbsp;·&nbsp; ES · CA · EN
+  &nbsp;·&nbsp; CA · ES · EN
   &nbsp;·&nbsp; installs on your phone
 </p>
 <!-- /app.json -->
