@@ -2,6 +2,14 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.9.0] - 2026-12-22
+### Added
+- **Kit 1.7.0** (`docs/KIT.md`, "Upgrading from 1.6.1 to 1.7.0"): the recorded voice only, nothing an app must change.
+- `"provider": "external"`: a language whose clips come from a recorder of the app's own (a voice Piper and Kokoro cannot run). The kit plays them, never records or removes them, and `--check` counts missing clips as a warning, so the language can be recorded little by little.
+- Clips without the encoder's padding (about 3 KB each, the same sound sample for sample); `--slim` does it to the clips that exist.
+- A line starts only when all its clips are here: one that cannot be had sends the whole line to the phone, so no line changes voice half way.
+- Service worker cache `rvlabs-skeleton-0.9.0`.
+
 ## [0.8.2] - 2026-12-07
 ### Fixed
 - The audit no longer falls back to a github.io address when an app has no `url` in `app.json`: the `address` check fails plainly ("no url in app.json") and `og-tags` leaves the comparison to it.

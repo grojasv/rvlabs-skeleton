@@ -9,6 +9,7 @@
 //   node kit/tools/speech.mjs --check      no network: every clip exists and is of the voice and spelling of the config, nothing is
 //                                          stray, and every sentence of a recorded language has its clip
 //   node kit/tools/speech.mjs --list       the lines, with their keys, whether they are recorded, and what the voice is given to say
+//   node kit/tools/speech.mjs --slim       no network: takes the encoder's padding out of the clips that exist (the sound is the same)
 //   node kit/tools/speech.mjs --voices     the voices of the provider (elevenlabs: the account's; kokoro: the model's)
 //   --app <path>                           another app than the one this kit copy is in
 //
@@ -32,6 +33,9 @@
 //                en-us, en-gb). The model (350 MB) is downloaded once into the same cache. speaker: a speaker id instead of the name.
 //   elevenlabs   ELEVENLABS_API_KEY. openai: OPENAI_API_KEY. More natural, paid; the texts of the lines are sent to them.
 //   say          the Mac's own voice: only to try the pipeline, it is no better than a phone's voice.
+//   external     the clips come from a recorder of the app's own (a voice none of the above can run), which writes the same files and the
+//                same manifest entries. This tool never records or removes them, and the language may be half recorded: --check
+//                counts the sentences with no clip, and the clips nothing says any more, as a warning. Never list it in langs.
 //
 // Shaping the voice (both optional, per language):
 //   delivery     piper and kokoro: { shout: { speed, varispeed }, calm: { speed, varispeed }, compress: { threshold, ratio },
@@ -171,11 +175,29 @@ async function post(url, headers, body, tries = 3) {
   }
 }
 // WAV (16-bit mono) → AAC in an .m4a, which every phone plays. afconvert is on every Mac, ffmpeg on the CI machines.
-function encode(wavFile, tmp) {
+export function encode(wavFile, tmp) {
   const out = join(tmp, 'a.m4a');
   if (process.platform === 'darwin') execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', '32000', wavFile, out]);
   else execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', wavFile, '-c:a', 'aac', '-b:a', '32k', '-movflags', '+faststart', out]);
-  return readFileSync(out);
+  return slim(readFileSync(out));
+}
+// An .m4a without its padding: afconvert leaves about 3 KB of empty `free` atoms in every file, near half of a short clip. The sound
+// itself (mdat) is not touched; the table that says where it starts (stco) moves back by what was cut before it.
+export function slim(b) {
+  const atoms = [];
+  for (let p = 0; p < b.length;) {
+    const size = p + 8 <= b.length ? b.readUInt32BE(p) : 0;
+    if (size < 8 || p + size > b.length) return b; // not a plain .m4a: left as it is
+    atoms.push({ type: b.toString('latin1', p + 4, p + 8), at: p, size });
+    p += size;
+  }
+  const mdat = atoms.find((a) => a.type === 'mdat'), moov = atoms.find((a) => a.type === 'moov');
+  const cut = mdat ? atoms.filter((a) => a.type === 'free' && a.at < mdat.at).reduce((n, a) => n + a.size, 0) : 0;
+  if (!mdat || !moov || atoms.filter((a) => a.type === 'mdat').length > 1 || !atoms.some((a) => a.type === 'free')) return b;
+  const head = Buffer.from(b.subarray(moov.at, moov.at + moov.size)), at = head.indexOf('stco', 0, 'latin1');
+  if (at < 0) return b;
+  for (let i = 0, n = head.readUInt32BE(at + 8); i < n; i++) { const e = at + 12 + i * 4; head.writeUInt32BE(head.readUInt32BE(e) - cut, e); }
+  return Buffer.concat(atoms.filter((a) => a.type !== 'free').map((a) => (a === moov ? head : b.subarray(a.at, a.at + a.size))));
 }
 function wav(samples, rate) {
   const b = Buffer.alloc(44 + samples.length * 2);
@@ -287,6 +309,10 @@ const PROVIDERS = {
       model: v.model, voice: v.voice, input: text, response_format: 'mp3', ...(v.style ? { instructions: v.style } : {}), ...(v.speed ? { speed: v.speed } : {}),
     }),
   },
+  external: { // recorded by a tool of the app's own
+    ext: 'm4a', external: true,
+    speak() { throw new Error('this language is recorded by the app\'s own recorder, not by this tool'); },
+  },
   say: { // macOS only, to try the pipeline with no key
     ext: 'm4a', voice: { es: 'Mónica', ca: 'Montse', en: 'Daniel' },
     speak(text, v) {
@@ -330,24 +356,30 @@ const readManifest = () => { const m = readJson(manifestFile, null); return m &&
 const onDisk = (lang) => (existsSync(rel(lang)) ? readdirSync(rel(lang)).filter((f) => !f.startsWith('.')).map((f) => `${lang}/${f}`) : []);
 const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
 
-// Every problem a release must not ship with. No network.
+// Every problem a release must not ship with, and what is only worth knowing (an external language half recorded). No network.
 function check(manifest, all, config) {
-  const problems = [];
+  const problems = [], notes = [];
   for (const [lang, clips] of Object.entries(manifest.clips)) {
     if (!LANGS.includes(lang)) { problems.push(`manifest: unknown language ${lang}`); continue; }
     const { v, P } = voiceFor(lang, config);
     const files = new Set(Object.values(clips));
+    if (P.external) { // the app's recorder knows its own tags; a sentence with no clip is read by the phone
+      const none = [...all[lang].keys()].filter((k) => !clips[k]).length, stale = Object.keys(clips).filter((k) => !all[lang].has(k)).length;
+      if (none) notes.push(`${NAMES[lang]}: ${none} of ${all[lang].size} sentences have no recording yet (the phone's voice reads them)`);
+      if (stale) notes.push(`${NAMES[lang]}: ${stale} clip(s) of sentences the app no longer says`);
+    }
     for (const [key, file] of Object.entries(clips)) {
       if (!new RegExp(`^${lang}/${key}-[0-9a-f]{6}\\.\\w+$`).test(file)) problems.push(`manifest ${lang}.${key}: odd file name ${file}`);
       else if (!existsSync(rel(file)) || !statSync(rel(file)).size) problems.push(`missing or empty: speech/${file}`);
+      if (P.external) continue;
       if (!all[lang].has(key)) problems.push(`speech/${file}: a clip of a sentence the app no longer says`);
       else if (v.voice && file !== clipFile(lang, key, all[lang].get(key), v, P)) problems.push(`${NAMES[lang]} sentence recorded with another voice, delivery or respelling: ${all[lang].get(key)}`);
     }
     for (const f of onDisk(lang)) if (!files.has(f)) problems.push(`stray file: speech/${f}`);
-    if (files.size) for (const [key, text] of all[lang]) if (!clips[key]) problems.push(`${NAMES[lang]} sentence with no recording: ${text}`);
+    if (files.size && !P.external) for (const [key, text] of all[lang]) if (!clips[key]) problems.push(`${NAMES[lang]} sentence with no recording: ${text}`);
   }
   for (const lang of LANGS) if (!manifest.clips[lang]) for (const f of onDisk(lang)) problems.push(`stray file: speech/${f}`);
-  return problems;
+  return { problems, notes };
 }
 
 // ---------- run ----------
@@ -357,10 +389,20 @@ async function main() {
   const manifest = readManifest();
 
   if (flag('check')) {
-    const problems = check(manifest, all, config);
+    const { problems, notes } = check(manifest, all, config);
+    for (const n of notes) console.warn(`speech: warning: ${n}`);
     if (problems.length) { console.error(problems.join('\n')); console.error(`\n${problems.length} problem(s) with the recordings: node kit/tools/speech.mjs records what is missing and removes what is stale`); process.exit(1); }
     const parts = LANGS.map((l) => { const files = Object.values(manifest.clips[l] || {}); return `${l} ${files.length}/${all[l].size}${files.length ? ` (${kb(files.reduce((n, f) => n + statSync(rel(f)).size, 0))})` : ''}`; });
     console.log(`speech: ok (recorded lines: ${parts.join(', ')})`);
+    process.exit(0);
+  }
+  if (flag('slim')) {
+    let n = 0, saved = 0;
+    for (const f of LANGS.flatMap(onDisk).filter((x) => x.endsWith('.m4a'))) {
+      const b = readFileSync(rel(f)), s = slim(b);
+      if (s.length < b.length) { writeFileSync(rel(f), s); n++; saved += b.length - s.length; }
+    }
+    console.log(`speech: ${n} clips slimmed, ${kb(saved)} less`);
     process.exit(0);
   }
   if (flag('list')) {
@@ -384,6 +426,7 @@ async function main() {
   let recorded = 0, kept = 0, removed = 0, chars = 0;
   for (const lang of langs) {
     const { v, P } = voiceFor(lang, config);
+    if (P.external) { console.error(`${NAMES[lang]} is recorded by the app's own recorder: leave ${lang} out of langs in speech/config.json`); process.exit(2); }
     if (!v.voice) { console.error(`${NAMES[lang]}: no voice. ${v.provider} needs ${P.needs || 'one'}: set voices.${lang}.voice in speech/config.json or pass --voice`); process.exit(2); }
     const before = manifest.clips[lang] || {}, after = {};
     const todo = [];

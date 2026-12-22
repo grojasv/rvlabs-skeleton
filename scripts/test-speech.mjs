@@ -161,6 +161,38 @@ if (hasSay) {
       assert.match(tool(app).out, /1 recorded .*2 kept, 1 removed/);
       assert.ok(tool(app, '--check').ok);
     });
+    test('tool (kit 1.7): --slim drops the encoder\'s padding, new clips have none, and the sound decodes to the same samples', () => {
+      const f = join(app, 'speech', Object.values(manifest().clips.es)[0]), after = readFileSync(f);
+      const pcm = (b) => { const t = mkdtempSync(join(tmpdir(), 'pcm-')); try { writeFileSync(join(t, 'a.m4a'), b); execFileSync('afconvert', ['-f', 'WAVE', '-d', 'LEI16', join(t, 'a.m4a'), join(t, 'a.wav')]); return readFileSync(join(t, 'a.wav')); } finally { rmSync(t, { recursive: true, force: true }); } };
+      assert.equal(Tool.slim(after), after, 'nothing left to cut');
+      // the same clip with padding again: 100 bytes of `free` before the sound, and the table that points at it moved
+      const at = after.indexOf('mdat', 0, 'latin1') - 4, free = Buffer.alloc(100); free.writeUInt32BE(100, 0); free.write('free', 4, 'latin1');
+      const padded = Buffer.concat([after.subarray(0, at), free, after.subarray(at)]), st = padded.indexOf('stco', 0, 'latin1');
+      for (let i = 0; i < padded.readUInt32BE(st + 8); i++) padded.writeUInt32BE(padded.readUInt32BE(st + 12 + i * 4) + 100, st + 12 + i * 4);
+      assert.ok(Tool.slim(padded).equals(after), 'cut back to the same bytes');
+      assert.ok(pcm(padded).equals(pcm(after)), 'the same samples');
+      writeFileSync(f, padded);
+      assert.match(tool(app, '--slim').out, /1 clips slimmed/);
+      assert.ok(readFileSync(f).equals(after));
+      assert.ok(tool(app, '--check').ok);
+      assert.equal(Tool.slim(Buffer.from('not a clip')).toString(), 'not a clip');
+    });
+    test('tool (kit 1.7): an external language is counted, never recorded, removed or demanded here', () => {
+      writeFileSync(join(app, 'speech/config.json'), JSON.stringify({ langs: ['es'], provider: 'say', voices: { es: { respell: { agua: 'awa' } }, ca: { provider: 'external' } } }));
+      const m = manifest(), key = Speech.key('Hola.'), file = `ca/${key}-123abc.m4a`, old = `ca/${Speech.key('Adéu.')}-123abc.m4a`;
+      const set = (clips) => writeFileSync(join(app, 'speech/manifest.json'), JSON.stringify({ clips: { ...m.clips, ca: clips } }));
+      mkdirSync(join(app, 'speech/ca'));
+      for (const f of [file, old]) cpSync(join(app, 'speech', Object.values(m.clips.es)[0]), join(app, 'speech', f));
+      set({ [key]: file, [Speech.key('Adéu.')]: old });
+      assert.ok(tool(app, '--check').ok, 'missing and stale clips are only a warning');
+      assert.match(tool(app).out, /0 recorded .*3 kept, 0 removed/);
+      assert.deepEqual(manifest().clips.ca, { [key]: file, [Speech.key('Adéu.')]: old }, 'left alone by a run');
+      assert.match(tool(app, '--lang', 'ca').out, /recorded by the app's own recorder/);
+      set({ [key]: file });
+      assert.match(tool(app, '--check').out, /stray file: speech\/ca\//, 'a file nobody lists still fails');
+      rmSync(join(app, 'speech', file)); set({ [key]: file });
+      assert.match(tool(app, '--check').out, /missing or empty: speech\/ca\//, 'so does a listed clip that is not there');
+    });
   } finally { rmSync(app, { recursive: true, force: true }); }
 } else console.log('speech: the recording tool is only tested on macOS (it uses `say`)');
 test('tool: this app\'s recordings are complete', () => { const r = tool(ROOT, '--check'); assert.ok(r.ok, r.out); });
@@ -256,6 +288,15 @@ await browserTest('a clip that cannot be fetched falls back to the phone; a cach
   const later = await page_(ctx, { clipsFail: true }); // the same phone, no network for clips
   await later.locator('.brand').click();
   assert.equal(await later.evaluate((t) => Kit.speech.say(t, { lang: 'es' }), POKE[0]), 'clip');
+});
+await browserTest('kit 1.7: a line whose second clip cannot be had is read whole by the phone, never half and half', async (ctx) => {
+  const page = await page_(ctx);
+  await page.locator('.brand').click();
+  const [a, b] = [Speech.sentences(POKE[0])[0], Speech.sentences(POKE[1])[0]];
+  await page.route(`**/speech/${clips[Speech.key(b)]}`, (r) => r.abort());
+  await page.evaluate(async ([id, f]) => (await caches.open(`${id}-speech`)).delete(new URL(`speech/${f}`, location.href).href), [ID, clips[Speech.key(b)]]);
+  assert.equal(await page.evaluate((t) => Kit.speech.say(t, { lang: 'es' }), `${a} ${b}`), 'device');
+  assert.deepEqual(await page.evaluate(() => [window.__played.length, window.__said.at(-1).text]), [0, `${a} ${b}`]);
 });
 await browserTest('mute silences recordings and the phone alike', async (ctx) => {
   const page = await page_(ctx);
