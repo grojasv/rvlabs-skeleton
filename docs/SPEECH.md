@@ -11,7 +11,8 @@ Every RV Labs app speaks through `kit/speech.js`. A line that has a **recording*
 2. Otherwise the phone's own voice reads it. The voices are ranked: the exact locale first (`es-ES`), premium, natural and enhanced
    voices over compact ones, and Apple's robotic voices (Eddy, Flo, Grandma…) last. The player can pick another one
    (`Kit.speech.section(el)`, added to the More sheet when the app has one).
-3. A clip that cannot be fetched (offline and not yet cached) falls back to step 2, so a line is never lost.
+3. Every clip of the line is fetched before the first one plays (1.7). One that cannot be had (offline and not yet cached) sends the
+   whole line to step 2, so a line is never lost and never changes voice half way.
 
 Clips are downloaded in the background after the app opens and kept in their own cache (`<repo>-speech`) across releases, so
 the recorded voice works offline. The service worker leaves that cache and those requests alone.
@@ -27,6 +28,7 @@ npm run speech -- --list                     # every line, its key, and whether 
 npm run speech -- --lang es,ca               # other languages than the config's
 npm run speech -- --force                    # everything again (after changing the voice)
 node kit/tools/speech.mjs --check            # part of npm test: no network
+node kit/tools/speech.mjs --slim             # takes the encoder's padding out of clips recorded before 1.7 (same sound, no network)
 ```
 
 `.github/workflows/speech.yml` does the same on GitHub whenever the lines change, and commits the clips.
@@ -43,6 +45,20 @@ node kit/tools/speech.mjs --check            # part of npm test: no network
   `speaker` (an id) overrides the name, `speed` works as in Piper. The model (`kokoro-multi-lang-v1_0`, 350 MB to download, about
   400 MB unpacked) goes once into the same cache as Piper's voices; GitHub keeps it in the workflow's cache. Kokoro has no Catalan:
   use a Piper voice for it (each language can have its own `provider`).
+
+### A language recorded by the app's own tool (1.7)
+Some voices run on neither engine above (a Python model, say). The app then brings its own recorder for that language, and the kit
+plays its clips like any other:
+
+- `speech/config.json`: `"voices": { "ca": { "provider": "external", … } }`. Leave the language **out of `langs`**: this tool never
+  records, removes or renames its clips, on a computer or on GitHub.
+- The recorder writes `speech/<lang>/<key>-<tag>.m4a` (`key`: `Kit.speech.key(sentence)`; `tag`: six hex digits, its own business, new
+  when the voice or the spoken text changes) and `clips.<lang>` in `speech/manifest.json`. `encode(wavFile, tmpFolder)`, `slim`,
+  `respell`, `voiceTag` and `clipTag` can be imported from `kit/tools/speech.mjs`.
+- The language may be **half recorded**: `--check` counts the sentences with no clip, and the clips nothing says any more, as a
+  warning, not an error. A line with a sentence missing is read whole by the phone. A file nobody lists, or a listed clip that is
+  not there, is still an error.
+- The first example is laboratorio-mellis' Catalan (`speech/catalan/`).
 
 ### Shaping the delivery (piper and kokoro)
 `delivery`, per language, makes a neural voice sound like a character rather than a reader. Every sentence is recorded on its own,

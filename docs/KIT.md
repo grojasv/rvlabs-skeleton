@@ -932,6 +932,16 @@ more room, and the footer is the kit's; the result says how many.
 `--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
 making the control look different unless you mean to.
 
+## Upgrading from 1.6.1 to 1.7.0
+
+The recorded voice only. **Nothing an app must change**: every clip keeps its name, and `--check` asks of a recorded language what it did.
+
+| # | Where | What 1.7.0 changes | What an app does |
+|---|---|---|---|
+| 1 | tools/speech.mjs | `"provider": "external"`: a language recorded by the app's own tool, which may be half recorded (`--check` warns with the count instead of failing). [SPEECH.md](SPEECH.md), "A language recorded by the app's own tool". | Nothing, unless it wants one. |
+| 2 | tools/speech.mjs | New clips have no padding: `afconvert` left about 3 KB of empty atoms in each. `--slim` does the same to the clips that exist. The sound is the same, sample for sample. | `node kit/tools/speech.mjs --slim` once, when convenient: about a third less to download. |
+| 3 | speech.js | A line's clips are all fetched before the first one plays; one that cannot be had sends the whole line to the phone. Before, the phone could finish a line a clip had started. | Nothing. |
+
 ## Upgrading from 1.6.0 to 1.6.1
 
 What the rollout of 1.5 to the eight apps found. **Installed by itself, and nothing an app must change to keep working:** the eight

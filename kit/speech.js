@@ -264,8 +264,8 @@
       return true;
     } catch (e) { finish(id); return false; }
   }
-  // A line is said sentence by sentence: when every sentence has a clip, the clips play one after another (the next one is
-  // fetched while the current one plays); otherwise the phone reads the whole line, so one line never mixes two voices.
+  // A line is said sentence by sentence: when every sentence has a clip, and every clip is here, the clips play one after another;
+  // otherwise the phone reads the whole line, so one line never mixes two voices.
   async function say(text, opts) {
     opts = opts || {};
     text = norm(text);
@@ -279,14 +279,10 @@
       if (id !== turn) return 'none';
       const parts = sentences(text), files = parts.map((p) => fileOf(p, l));
       if (parts.length && files.every(Boolean)) {
-        const rest = (i) => { if (id === turn) device(parts.slice(i).join(' '), l, opts, id); }; // a later clip failed: the phone says the rest
-        const from = async (i) => {
-          const url = await clip(files[i]);
-          if (id !== turn) return;
-          if (files[i + 1]) clip(files[i + 1]).catch(() => {});
-          await playClip(url, id, () => (files[i + 1] ? from(i + 1).catch(() => rest(i + 1)) : finish(id)));
-        };
         try {
+          const ready = await Promise.all(files.map(clip)); // all of them first: a line never starts recorded and ends with the phone
+          if (id !== turn) return 'none';
+          const from = (i) => playClip(ready[i], id, () => (ready[i + 1] ? from(i + 1).catch(() => finish(id)) : finish(id)));
           await from(0);
           return id === turn ? 'clip' : 'none';
         } catch (e) { if (id !== turn) return 'none'; } // offline and not cached, or not allowed to play: the phone reads it
