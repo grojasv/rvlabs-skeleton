@@ -2,6 +2,12 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.9.1] - 2026-12-23
+### Fixed
+- **Kit 1.7.1** (`docs/KIT.md`, "Upgrading from 1.7.0 to 1.7.1"): three Catalan texts, two secret lines and the wait of the share sheet; two of the lines of Pip's too. Nothing an app must change.
+- Two browser tests really wait for the caches: `waitForFunction` takes a promise for a yes.
+- Service worker cache `rvlabs-skeleton-0.9.1`.
+
 ## [0.9.0] - 2026-12-22
 ### Added
 - **Kit 1.7.0** (`docs/KIT.md`, "Upgrading from 1.6.1 to 1.7.0"): the recorded voice only, nothing an app must change.

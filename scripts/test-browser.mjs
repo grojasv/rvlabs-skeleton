@@ -832,7 +832,7 @@ await test('updates: no reload on first install, waits while busy, reloads once,
   assert.deepEqual(cache, [`${ID}-${VERSION}`], 'the cache is named after the version');
   bumped = true; // a new release is out
   await page.evaluate(() => { App.busy(true); document.dispatchEvent(new Event('visibilitychange')); }); // the app comes back to the screen
-  await page.waitForFunction((v) => navigator.serviceWorker.controller && caches.keys().then((k) => k.includes(v)), `${ID}-${VERSION}-next`, { timeout: 8000, polling: 200 });
+  for (let i = 0; !(await page.evaluate((v) => caches.has(v), `${ID}-${VERSION}-next`)); i++) { assert.ok(i < 80, 'the new release is not in the cache'); await page.waitForTimeout(100); } // waitForFunction takes a promise for a yes, so it cannot ask the caches
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => window.__same), 1, 'no reload while the app is busy');
   const reloaded = page.waitForEvent('load', { timeout: 5000 });

@@ -932,6 +932,11 @@ more room, and the footer is the kit's; the result says how many.
 `--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
 making the control look different unless you mean to.
 
+## Upgrading from 1.7.0 to 1.7.1
+
+Three Catalan texts only: two secret lines (`secrets.js`: «Has trobat el meu botó secret!», «Xit, això queda entre tu i jo.») and the share sheet's
+wait (`share.js`: «Estic preparant la imatge…»). **Nothing an app must change.**
+
 ## Upgrading from 1.6.1 to 1.7.0
 
 The recorded voice only. **Nothing an app must change**: every clip keeps its name, and `--check` asks of a recorded language what it did.

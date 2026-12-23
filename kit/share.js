@@ -33,7 +33,7 @@
     shHint: { es: 'Esto es lo que envías:', ca: 'Això és el que envies:', en: 'This is what you send:' },
     shShare: { es: 'Compartir', ca: 'Comparteix', en: 'Share' },
     shSave: { es: 'Guardar imagen', ca: 'Desa la imatge', en: 'Save image' },
-    shWait: { es: 'Preparando la imagen…', ca: 'Preparant la imatge…', en: 'Making the image…' },
+    shWait: { es: 'Preparando la imagen…', ca: 'Estic preparant la imatge…', en: 'Making the image…' },
     shSaved: { es: 'Imagen guardada y texto copiado.', ca: 'Imatge desada i text copiat.', en: 'Image saved and text copied.' },
     shSavedOnly: { es: 'Imagen guardada.', ca: 'Imatge desada.', en: 'Image saved.' },
     shText: { es: 'Se ha compartido el texto con el enlace.', ca: 'S’ha compartit el text amb l’enllaç.', en: 'The text and link were shared.' },

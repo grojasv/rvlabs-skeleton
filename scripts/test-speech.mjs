@@ -251,7 +251,8 @@ await browserTest('a recorded line plays its clip, the mascot talks, the clip is
   await page.waitForFunction(() => !document.body.classList.contains('talking') && !Kit.speech.talking, null, { timeout: 5000 });
   assert.equal(await page.evaluate(() => window.__played.length), Speech.sentences(said).length, 'one clip per sentence, in a row');
   assert.deepEqual(await page.evaluate(() => window.__said), [], 'the phone\'s voice stays quiet');
-  await page.waitForFunction(async ([id, n]) => (await (await caches.open(`${id}-speech`)).keys()).length === n, [ID, Object.keys(clips).length], { timeout: 6000 }); // the rest arrive by themselves
+  const inCache = () => page.evaluate(async (id) => (await (await caches.open(`${id}-speech`)).keys()).length, ID), all = Object.keys(clips).length;
+  for (let i = 0; await inCache() !== all; i++) { assert.ok(i < 60, `the rest arrive by themselves: ${await inCache()} of ${all}`); await page.waitForTimeout(100); } // waitForFunction takes a promise for a yes, so it cannot ask the cache
   assert.deepEqual(page.errors, []);
 });
 await browserTest('a line of recorded sentences plays them in a row; onEnd comes once; one missing sentence and the phone reads it all', async (ctx) => {

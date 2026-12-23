@@ -26,9 +26,9 @@
   });
   // The kit's own secret lines (spoken: short, no digits or symbols). An app's data/lines.json pool "secret" wins.
   const LINES = [
-    { es: '¡Me has encontrado el botón secreto!', ca: 'M’has trobat el botó secret!', en: 'You found my secret button!' },
+    { es: '¡Me has encontrado el botón secreto!', ca: 'Has trobat el meu botó secret!', en: 'You found my secret button!' },
     { es: '¡Cosquillas no, que me da la risa!', ca: 'Pessigolles no, que em fa riure!', en: 'No tickling, it makes me laugh!' },
-    { es: 'Shhh, esto queda entre tú y yo.', ca: 'Xxt, això queda entre tu i jo.', en: 'Shhh, this stays between you and me.' },
+    { es: 'Shhh, esto queda entre tú y yo.', ca: 'Xit, això queda entre tu i jo.', en: 'Shhh, this stays between you and me.' },
   ];
   const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
   let o = null, started = false, partying = false, pool = null, lastLine = -1;

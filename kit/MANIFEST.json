@@ -1,9 +1,9 @@
 {
-  "kit": "1.7.0",
+  "kit": "1.7.1",
   "files": {
-    "VERSION": "bb7320d831e7a151aa901c35e7326c752fa2ef5024f30768c42319b8bed171ed",
+    "VERSION": "249182a01164b81a5f7af87e5c5cdbd3344a80a7a66dfca624cecfb1501b2420",
     "backup.js": "a0ffd04d213b7fb83d04e88e0f9006d098eafe67c7484c0133c602fd9d591b14",
-    "core.js": "a8186e79ce45728ef99f46122e02d1fb7e6f9bc9263afd87c8903af18f72b826",
+    "core.js": "314d05ca17892b8f03a92c3caabe93782836dccd0fd46fffdad8fc24a815e2b9",
     "footer.js": "3fc9c597bac3464aa81012318ad7df3ce08d5a57ffff0be8cd171f1e39b7b95c",
     "i18n.js": "23da1ccc2fbce4c86ad059da86985a768150956e9d2cfa48d2cc204ec04f7040",
     "install.js": "b9edfa135cfac2773dcadc3319edc3e996143e503e833f0fc7cdefa2f17f325a",
@@ -11,8 +11,8 @@
     "kit.css": "1ca5474162a8542750d954532551a3d09020e9c43ee9b6d5616c46f2afc8d22f",
     "news.js": "8e3f31e106ea40aff9ed128c5da92158fe659c0966f129b30a4320561ab50522",
     "season.js": "2523d8aee7c04b1cac4c1864e74670017725c95db5818ebe73e921cc47dd16c5",
-    "secrets.js": "d3dd2fc5cf73a2591efca479f58dd54330c48c409cf27674d59b179738d1d6a0",
-    "share.js": "d4f4f2955672bd48529a59670dc4d6029c22a3f294bcced12712b76deeb0a5cc",
+    "secrets.js": "40f138aaacb452e14568efb9d374ca6a0d685efb5c61a19061e3a81f13b02126",
+    "share.js": "1ecfd93e2acccff795922ff4bff786dbfd34a5464ee9b5767322498ac81854d9",
     "sound.js": "613369adf4aeecf516b6f25c6dbf3d79495118f4b8c4baebfd53007f209f1838",
     "speech.js": "7bac37f9c4eaa0fe164e7f87fa17b5395e00f8fdc7839d71fca7f8ed2f8ff057",
     "tools/app-json.mjs": "36cfb8b451342aa663850a6efa1aa1a9a90c475a07b7310912c2f28c1d8c8aeb",
