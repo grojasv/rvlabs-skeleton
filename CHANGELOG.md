@@ -10,6 +10,7 @@ All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keep
 - The audit's `turn-phone` check.
 ### Changed
 - `docs/CONVENTIONS.md` § 10: the floor is 360 × 640; the test sizes are 360 × 640, 390 × 844, 412 × 915 and 1280 × 720 (tablets, computers). 640 × 360 only for what is played sideways. The audit's `smallest-screen` accepts both kinds of app.
+- The manifest's `orientation` is `any`: `portrait` would lock the installed app on a tablet too, and the turn screen does that job on phones.
 - Service worker cache `rvlabs-skeleton-0.10.0`.
 
 ## [0.9.1] - 2026-12-23

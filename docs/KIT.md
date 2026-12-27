@@ -988,7 +988,8 @@ nothing**: `kit/turn.js` arrives in the app's `kit/` and does nothing until a pa
    computer uses: any landscape or `min-width` rule with no low `max-height`.
 6. The browser test's sizes: 360×640, 390×844, 412×915 and 1280×720, instead of 640×360 and 844×390 (the audit's `smallest-screen`). The
    skeleton tests the screen itself; an app tests only its own hook (its recording stops) and its own sideways page, at 640×360.
-7. Look at it on its side, light and dark, with a hat (`?season=christmas`). The audit's `turn-phone` check passes.
+7. The manifest's `orientation`: `any` (`portrait` would lock the installed app on a tablet too).
+8. Look at it on its side, light and dark, with a hat (`?season=christmas`). The audit's `turn-phone` check passes.
 
 **An app that is played sideways** (padel-score): `<html lang="…" data-sideways>` on its page and nothing else. It keeps its layouts and tests
 360×640 and 640×360; the audit reads the attribute.
