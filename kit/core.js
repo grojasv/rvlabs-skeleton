@@ -6,7 +6,7 @@
  *   Kit.base                     the app's root URL, worked out from this file's own address, so it is right at any folder depth.
  *                                Never throws: '' on about:blank or a data: page
  *   Kit.url(path)                a path of the app's as a full URL from Kit.base (the path itself when there is no base). Never throws
- *   Kit.config({ id, name, version, prefix, lang, say, toast })   the app's specifics, read by every module as defaults
+ *   Kit.config({ id, name, version, prefix, lang, say, toast, mascot })   the app's specifics, read by every module as defaults
  *   Kit.ctx                      what Kit.config set (plus app.json once Kit.app() has loaded it)
  *   Kit.app()                    a Promise of the app's app.json (fetched once; {} when it cannot load)
  *   Kit.store(prefix)            localStorage under one prefix: get(k, d), set(k, v), del(k), keys(). JSON values; a legacy raw string reads as itself
@@ -19,7 +19,7 @@
 (function (root) {
   'use strict';
   const Kit = (root.Kit = root.Kit || {});
-  Kit.VERSION = '1.7.1';
+  Kit.VERSION = '1.8.0';
 
   // ---------- where the app lives: this file is <base>kit/core.js ----------
   // Never throws: on about:blank or a data: page (an icon script that loads the kit inline) there is no folder to work

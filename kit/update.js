@@ -39,8 +39,8 @@
       let hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.register(Kit.base ? Kit.url(sw) : sw).then((r) => {
         reg = r;
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') r.update().catch(() => { /* offline */ });
+        document.addEventListener('visibilitychange', (e) => {
+          if (!e.kitTurn && document.visibilityState === 'visible') r.update().catch(() => { /* offline */ });
         });
       }).catch(() => { /* the offline cache is optional */ });
       navigator.serviceWorker.addEventListener('controllerchange', () => {

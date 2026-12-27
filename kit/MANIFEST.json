@@ -1,20 +1,20 @@
 {
-  "kit": "1.7.1",
+  "kit": "1.8.0",
   "files": {
-    "VERSION": "249182a01164b81a5f7af87e5c5cdbd3344a80a7a66dfca624cecfb1501b2420",
+    "VERSION": "3eb1ef94b5890ca727158b106142685c8733b0ace5bcb4cf3f0ac14f9f0643f4",
     "backup.js": "a0ffd04d213b7fb83d04e88e0f9006d098eafe67c7484c0133c602fd9d591b14",
-    "core.js": "314d05ca17892b8f03a92c3caabe93782836dccd0fd46fffdad8fc24a815e2b9",
+    "core.js": "b7d1863f188af7dac565397ec8ed5841d3d915fb94a9037c578cff16efe6324b",
     "footer.js": "3fc9c597bac3464aa81012318ad7df3ce08d5a57ffff0be8cd171f1e39b7b95c",
     "i18n.js": "23da1ccc2fbce4c86ad059da86985a768150956e9d2cfa48d2cc204ec04f7040",
     "install.js": "b9edfa135cfac2773dcadc3319edc3e996143e503e833f0fc7cdefa2f17f325a",
     "intro.js": "f102ab42c26c63eadc03053700a16ab2e494eca5d41083f569967c30337e501e",
-    "kit.css": "1ca5474162a8542750d954532551a3d09020e9c43ee9b6d5616c46f2afc8d22f",
+    "kit.css": "512852987c62bec27e51e6dacdd260cb727594ce4531d7e968db6b33b7537ec8",
     "news.js": "8e3f31e106ea40aff9ed128c5da92158fe659c0966f129b30a4320561ab50522",
     "season.js": "2523d8aee7c04b1cac4c1864e74670017725c95db5818ebe73e921cc47dd16c5",
     "secrets.js": "40f138aaacb452e14568efb9d374ca6a0d685efb5c61a19061e3a81f13b02126",
     "share.js": "1ecfd93e2acccff795922ff4bff786dbfd34a5464ee9b5767322498ac81854d9",
-    "sound.js": "613369adf4aeecf516b6f25c6dbf3d79495118f4b8c4baebfd53007f209f1838",
-    "speech.js": "7bac37f9c4eaa0fe164e7f87fa17b5395e00f8fdc7839d71fca7f8ed2f8ff057",
+    "sound.js": "a0ad7ab4687e5af8d75fb99f224834c1c4a19bc94bd14c95c4220e1cb50c6c34",
+    "speech.js": "00297e0c2672db622d99d50b4d32dfdb120d01df5b3149383127dfb6de7dcd7d",
     "tools/app-json.mjs": "36cfb8b451342aa663850a6efa1aa1a9a90c475a07b7310912c2f28c1d8c8aeb",
     "tools/bubble.mjs": "5b0855fa30638d30871d079231c04a5a8cc166d4882ed1db83ae58898520d615",
     "tools/check.mjs": "2e922fd1b5937d286900719a9e9f8c6b433bff5a3e3f6407f47f52281c529fe2",
@@ -23,6 +23,7 @@
     "tools/langs.mjs": "1269dfe7bccec06f4088718107c7eabe0ee0b399f7f51e9dd214197c786897a1",
     "tools/release.mjs": "6949284c69850b5f451cefddd0da24727d65c6926b07b64b1362b1171c23b281",
     "tools/speech.mjs": "cf20c06d0949f70379828869b01602f26493827591e3f20ed7c21f0a77f68c45",
-    "update.js": "7e513fbc837477c8f3a4129edcb04ad6663b794abee81bf67e1db13925132e3e"
+    "turn.js": "8dadb1e87cb8c186100eb7d61ccf9959ddf8ba624708526f67a5f8e07f9e60b7",
+    "update.js": "8b3bcf2d663e1e2d041bd35c42ad37c0dced1f8597e066aa0b68056f03b9cd7a"
   }
 }

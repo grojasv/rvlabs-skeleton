@@ -21,6 +21,7 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 |---|---|
 | `core.js` | Loads first. `Kit.base`, `Kit.config`, `Kit.app()` (app.json), `Kit.store`, strings, `Kit.toast`, `Kit.sheet`. |
 | `intro.js` | The mascot intro: decided in `<head>` before the first paint, played later. |
+| `turn.js` | "Turn your phone" (1.8): the one screen a phone sees on its side, and the app rests under it. Loading it is all; `<html data-sideways>` where the app is played sideways. |
 | `update.js` | Registers the service worker; checks on return; reloads once when a new version takes over, never while busy. |
 | `install.js` | The install button, and the iPhone or browser-menu steps where the browser cannot prompt. |
 | `i18n.js` | ES/CA/EN: the saved choice, else the phone's languages in order, else English; the language switch (built by the kit); `<html lang>`. |
@@ -59,6 +60,7 @@ See [SPEECH.md](SPEECH.md). `sync.mjs` never touches an app's `speech/` folder.
 <body>
   …
   <script src="kit/core.js"></script>                          <!-- first of the kit scripts -->
+  <script src="kit/turn.js"></script>                          <!-- 1.8: upright on phones; it starts by itself -->
   <script src="kit/update.js"></script>
   <script src="kit/install.js"></script>
   <script src="kit/i18n.js"></script>
@@ -114,6 +116,43 @@ Kit.intro.on   // true while decided or playing: delay a "new version" line unti
 - Options on the tag: `data-class` (default `kit-intro`; with any other class the app hides the page itself:
   `.<class> body > :not(.kit-intro-layer) { visibility: hidden; }`), `data-hub` (a regular expression for the hub's hash), `data-calm-key`,
   `data-ms` (safety timer, default 3500), `data-inplace`.
+
+### turn.js (1.8)
+The apps are upright on phones ([CONVENTIONS.md § 10](CONVENTIONS.md#10-smallest-supported-screen)). A phone on its side gets one screen: the mascot, a phone that turns, "Turn
+your phone upright!". Upright again, she is exactly where she was. Load the script on every page, after `core.js`; there is nothing to start.
+
+**Played sideways on purpose:** the attribute `data-sideways` on `<html>`; while it is there the screen never shows.
+```html
+<html lang="es" data-sideways>                                             <!-- a whole app, or one page of a hub -->
+<script>document.documentElement.toggleAttribute('data-sideways', true)</script>   <!-- one moment; false when it is over -->
+```
+An app that is all sideways needs only the attribute, not the script: the audit then knows which kind of app it is.
+
+**While it is up the app rests**, as if the phone had been put away, and nothing in the app has to know about phones on their side:
+- `document.hidden` is `true`, `visibilityState` is `'hidden'`, and one `visibilitychange` fires each way: a game that pauses when the
+  phone is put away pauses here, unedited. The app never sees a second one meanwhile (the phone put away and taken out while it is up),
+  and `Kit.update` does not take it for a return to the app, so turning the phone never starts a reload.
+- `requestAnimationFrame` gives no frames, as in a hidden page; the ones asked for come when the phone is upright again.
+- `Kit.speech` goes quiet without ending its line (no `onEnd`) and says it again, from its start, afterwards. A jingle stops; `Kit.sound`
+  plays nothing. `speechSynthesis` is cancelled too, for an app that speaks without the kit.
+- **What goes on in a hidden page needs the plain signal**: a recording, a clock on `setTimeout` or `setInterval`, an `Audio` of the
+  app's own, a line said with `speechSynthesis`. It fires on `document` at the same two moments, and never when the screen is not loaded:
+```js
+document.addEventListener('kit-turn', (e) => { if (e.detail.up) recorder.stop(); });   // e.detail.up: it shows, or it is gone. Kit.turn.up: now
+```
+**Why it pretends:** every game that rests already listens to `visibilitychange` and reads `document.hidden`; a signal of our own alone
+would mean editing each one, and forgetting some. The pretence is complete (both properties, one event each way, no frames) and lasts only while
+the screen is up: upright, nothing of the browser's is replaced (only `cancelAnimationFrame` stays wrapped after a first turn).
+
+**A phone on its side** is a screen under 600 px on its short side, a touch screen, a landscape window 500 px tall at most and wider than the
+phone's short side. So never a tablet or a computer, nor an upright phone whose keyboard makes the window short.
+
+**The mascot** is `Mascot.svg('idle')`, dressed for today when `season.js` is on. A hub that draws its own says how once:
+`Kit.config({ mascot: (pose) => twins(pose) })` (or an SVG string). With none, the phone and the sentence take the whole screen.
+**The look** is the app's `--bg`, `--ink`, `--brand` and `--halo`; `--kit-turn-bg` (any background), `--kit-turn-ink` and `--kit-turn-accent`
+change only this screen (an app whose `--ink` is an outline colour and not its text sets `--kit-turn-ink`). The sentence is the string `turnPhone`.
+It is a modal `<dialog>` (`.kit-turn`): over every sheet, nothing under it can be tapped, focused or read aloud, and the focus and
+every scroll position go back.
 
 ### update.js
 ```js
@@ -603,7 +642,7 @@ await Kit.share.save(card);               // download the PNG and copy the text
   can share at all, the text and the link. Else the PNG is downloaded and the text copied. Phones allow sharing only from a tap and soon
   after it, so make the card first and send it from a second tap: that is why `open()` shows the preview ("this is what you send") with
   **Share** (only where `navigator.share` exists) and **Save image**. Nothing is uploaded anywhere: the card holds only what the app passed.
-- **The preview sheet always shows both buttons** at the floor (360 × 640 and 640 × 360, text up to 130 %), however tall the app's `.btn`
+- **The preview sheet always shows both buttons** at the floor (360 × 640, and 640 × 360 in an app that is played sideways, text up to 130 %), however tall the app's `.btn`
   is (1.3.1): on a phone on its side the buttons sit beside the card, and the card's preview gives up height when it must. No app CSS needed.
 - Classes: `.kit-share` (the sheet), `.kit-sh-hint`, `.kit-sh-img`, `.kit-sh-share`, `.kit-sh-save`, `.kit-sh-msg`. Strings `sh*` (`Kit.strings`).
 - **Pure part, for tests:** `Kit.share.wrap(measure, text, max)`, `Kit.share.layout(measure, spec, width, height)`, `palette`, `contrast`,
@@ -803,6 +842,7 @@ Backwards compatible: an app that only syncs keeps working. In the skeleton `nod
 | 3 | backup.js | No way to take over a chosen file that is not a backup. | bitacora: the capture-phase `document.addEventListener('change', …, true)` in `app.js` that catches `.kit-bk-import input[type=file]`, stops the event and opens a journal file itself. | `Kit.backup.start({ …, accept: async (file, parsed, { close }) => { if (!App.journalFile.is(parsed)) return; close(); App.journalFile.open(file); return true; } })`. `share.js` may keep calling `Kit.backup.importFile(file)` for a full backup chosen on the first page (the hook returns nothing for it; or pass `{ accept: false }`). |
 | 4 | tools/app-json.mjs, scripts/audit.mjs | A known difference had no way to be marked as accepted, so the audit never came out clean. | Nothing to delete. | `app.json` `accept: { "<check id>": "why" }` (above, "Accepted differences"). The owner's decisions: `storage-prefix` in heladero-loco, laboratorio-mellis and economics-game (the storage names stay); `mascot-file` in economics-game and laboratorio-mellis (the mascot stays inside the shared app file). Write the reason in one plain line. |
 
+*(Since 1.8.0 phones are upright and the sizes below are fewer: "Upgrading from 1.7.1 to 1.8.0".)*
 **The smallest supported screen** ([CONVENTIONS.md § 10](CONVENTIONS.md#10-smallest-supported-screen)): the floor is 360×640 in portrait
 and 640×360 in landscape; below it nothing is tested and nothing needs fixing. The audit's old `short-screens` check (a `max-height`
 media query around 700 px) is gone; the new `smallest-screen` check (safe) wants the floor in the app's browser tests. In each app:
@@ -931,6 +971,27 @@ whose tap area already reaches the links and buttons around it (two lines of lin
 more room, and the footer is the kit's; the result says how many.
 `--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
 making the control look different unless you mean to.
+
+## Upgrading from 1.7.1 to 1.8.0
+
+Phones are upright (decided 2026-12-27, [CONVENTIONS.md § 10](CONVENTIONS.md#10-smallest-supported-screen)): one layout less per screen. **Installed by itself, it changes
+nothing**: `kit/turn.js` arrives in the app's `kit/` and does nothing until a page loads it. (`speech.js` has a new `hold()`, `sound.js` and
+`update.js` ask `turn.js` one question each; without it they do what they did.)
+
+**An app that is upright on phones** adopts it in one release:
+1. `<script src="kit/turn.js"></script>` after `kit/core.js` on **every** page that loads the kit, and `kit/turn.js` in `SHELL`.
+2. A page or a moment that is played sideways on purpose: `data-sideways` on `<html>` ([turn.js](#turnjs-18)). Do this first: it is what keeps the screen out of that game.
+3. An app that draws its own mascot (no `mascot.js`): `Kit.config({ mascot: (pose) => … })`. One whose `--ink` is not its text colour: `--kit-turn-ink`.
+4. What must stop and does not listen to `visibilitychange` (a recording, a `setTimeout` clock, an `Audio` or a `speechSynthesis` line of its
+   own): `document.addEventListener('kit-turn', …)`.
+5. Delete the layouts only a phone on its side saw (`(orientation: landscape) and (max-height: 500px)` and the like). Keep what a tablet or a
+   computer uses: any landscape or `min-width` rule with no low `max-height`.
+6. The browser test's sizes: 360×640, 390×844, 412×915 and 1280×720, instead of 640×360 and 844×390 (the audit's `smallest-screen`). The
+   skeleton tests the screen itself; an app tests only its own hook (its recording stops) and its own sideways page, at 640×360.
+7. Look at it on its side, light and dark, with a hat (`?season=christmas`). The audit's `turn-phone` check passes.
+
+**An app that is played sideways** (padel-score): `<html lang="…" data-sideways>` on its page and nothing else. It keeps its layouts and tests
+360×640 and 640×360; the audit reads the attribute.
 
 ## Upgrading from 1.7.0 to 1.7.1
 

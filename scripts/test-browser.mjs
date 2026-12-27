@@ -3,9 +3,9 @@
 // Covers: the intro (plays, never flashes the hub, a tap skips it, no replay, ?intro, reduced motion), the language rule and
 // the kit's language switch (CA · ES · EN, 44 × 44 taps), the kit's speech bubble (tail on every side, attached, at Pip's mouth, steady
 // from one line to three), the example feature, the footer, What's new, mute and install help, the update flow and offline, and the
-// smallest supported screen (docs/CONVENTIONS.md § 10): nothing cut off at 360×640, 390×844, 412×915 and in landscape
-// 640×360 and 844×390, light and dark; the main action on screen without scrolling at 360×640; text at 130 % on 360×640
-// and 160 % on 390×844. Any page error fails the test.
+// smallest supported screen (docs/CONVENTIONS.md § 10): nothing cut off at 360×640, 390×844, 412×915 and on a tablet or computer
+// (1280×720), light and dark; the main action on screen without scrolling at 360×640; text at 130 % on 360×640
+// and 160 % on 390×844; a phone on its side gets the turn-your-phone screen (640×360, 844×390). Any page error fails the test.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,10 +27,11 @@ const browser = await chromium.launch({ channel: 'chrome' });
 let passed = 0, failed = 0;
 // text: the player's text size in per cent (130 = 130 %): the browser's default font size, as a text-size setting sets it.
 // It reaches what the app sizes in rem/em (so the app writes its font sizes in rem/em, not px, on html and body).
+// screen: the phone's own size when the window is smaller (the keyboard is open). sideways: the page is played sideways on purpose.
 // ONLY=<regular expression> runs only the tests whose name matches (while working on one feature).
-async function test(name, { width = 390, height = 844, dark = false, motion = 'no-preference', sw = false, setup, text = 100 } = {}, fn) {
+async function test(name, { width = 390, height = 844, dark = false, motion = 'no-preference', sw = false, setup, text = 100, screen, sideways = false } = {}, fn) {
   if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
-  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? 'dark' : 'light', reducedMotion: motion, locale: 'es-ES', hasTouch: true, serviceWorkers: sw ? 'allow' : 'block' });
+  const ctx = await browser.newContext({ viewport: { width, height }, screen, colorScheme: dark ? 'dark' : 'light', reducedMotion: motion, locale: 'es-ES', hasTouch: true, serviceWorkers: sw ? 'allow' : 'block' });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -50,6 +51,7 @@ async function test(name, { width = 390, height = 844, dark = false, motion = 'n
     };
     requestAnimationFrame(probe);
   }, [STORE, setup]);
+  if (sideways) await page.addInitScript(() => new MutationObserver((_, o) => { if (document.documentElement) { document.documentElement.dataset.sideways = ''; o.disconnect(); } }).observe(document, { childList: true }));
   if (text !== 100) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * text / 100), fixed: Math.round(13 * text / 100) } });
   try {
     await fn(page, ctx);
@@ -113,8 +115,9 @@ async function clearOfNav(page, where) {
 const SHELL = ['.top', '.brand', '.langs', '#muteBtn', '.foot .ver', '.nav a'];
 
 // ---------- the smallest supported screen (docs/CONVENTIONS.md § 10) ----------
-// The floor is 360×640 in portrait and 640×360 in landscape; 390×844 and 412×915 are the common phones. Below the floor nothing is tested.
-const SIZES = [[360, 640], [390, 844], [412, 915], [640, 360], [844, 390]];
+// Phones are upright: the floor is 360×640; 390×844 and 412×915 are the common ones. 1280×720 stands for every tablet and computer.
+// Below the floor nothing is tested. A phone on its side has one screen, kit/turn.js's (below).
+const SIZES = [[360, 640], [390, 844], [412, 915], [1280, 720]];
 async function everyScreen(page) { // hub, lab with a result, What's new, changelog: nothing cut off, nothing sideways
   await hub(page);
   await fits(page, [...SHELL, '.hero', '.mascot', '.bubble', '.lab-card', '.lab-card .btn', '#installBtn'], 'hub');
@@ -154,6 +157,86 @@ await test('one screen at the floor: the hub\'s and the lab\'s main action show 
   for (const id of ['earth', 'air']) await page.locator(`[data-act=pick][data-id=${id}]`).click();
   await page.evaluate(() => scrollTo(0, 0));
   await onScreen(page, '#mixBtn', 'lab');
+});
+
+// ---------- turn your phone (kit/turn.js, 1.8) ----------
+const turnUp = (page) => page.evaluate(() => !!Kit.turn.up && !!document.querySelector('.kit-turn[open]'));
+const labUp = async (page) => { await page.goto(`${URL_}#/lab`); await page.locator('.elements').waitFor(); };
+for (const [width, height, text, dark, url] of [[640, 360, 100, false, ''], [640, 360, 130, true, '?season=christmas'], [844, 390, 100, true, '']]) {
+  await test('turn: a phone opened on its side sees Pip, the phone and the sentence, whole, in the three languages', { width, height, text, dark }, async (page) => {
+    await page.goto(`${URL_}${url}`); // the intro is under it
+    await page.locator('.kit-turn[open]').waitFor();
+    if (url) await page.locator('.kit-turn .kit-costume-christmas').first().waitFor({ state: 'attached' });
+    for (const lang of ['ca', 'es', 'en']) {
+      const r = await page.evaluate((l) => {
+        const p = document.querySelector('.kit-turn p'), box = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, innerWidth - b.right, innerHeight - b.bottom].map(Math.round); };
+        p.textContent = Kit.STR.turnPhone[l];
+        document.getAnimations().forEach((a) => a.cancel());
+        const hat = document.querySelector('.kit-turn .kit-costume');
+        return { out: [p, document.querySelector('.kit-turn-art'), document.querySelector('.kit-turn-mascot svg'), hat].filter(Boolean).map(box).filter((b) => b.some((x) => x < 0)), cut: p.scrollWidth > p.clientWidth + 1, px: parseFloat(getComputedStyle(p).fontSize), seen: getComputedStyle(p).visibility };
+      }, lang);
+      assert.deepEqual([r.out, r.cut, r.seen], [[], false, 'visible'], `${lang}: all of it is on the screen`);
+      assert.ok(r.px >= 24, `${lang}: big letters (${r.px}px)`);
+    }
+  });
+}
+await test('turn: never on a computer or a tablet, nor on an upright phone whose keyboard makes the window short', { width: 1280, height: 480, screen: { width: 1280, height: 720 } }, async (page) => {
+  await hub(page);
+  assert.equal(await turnUp(page), false, 'a short window on a big screen');
+});
+await test('turn: an upright phone with the keyboard open is upright', { width: 360, height: 300, screen: { width: 360, height: 640 } }, async (page) => {
+  await hub(page);
+  assert.ok(await page.evaluate(() => matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)').matches), 'the window alone looks like a phone on its side');
+  assert.equal(await turnUp(page), false);
+});
+await test('turn: played sideways on purpose: the whole app or page, and one moment from its own code', { width: 640, height: 360, sideways: true }, async (page) => {
+  await hub(page);
+  assert.equal(await turnUp(page), false, '<html data-sideways>');
+  await page.evaluate(() => document.documentElement.toggleAttribute('data-sideways', false));
+  await page.locator('.kit-turn[open]').waitFor(); // the moment is over and the phone is still on its side
+  await page.evaluate(() => document.documentElement.toggleAttribute('data-sideways', true));
+  await page.locator('.kit-turn').waitFor({ state: 'detached' });
+});
+await test('turn: the app rests while it is up and goes on where it was: signals, frames, scroll, focus, a sheet, no reload', { width: 360, height: 640 }, async (page) => {
+  await labUp(page);
+  await page.locator('[data-act=pick][data-id=water]').click();
+  await page.evaluate(() => {
+    window.__same = 1; window.__log = []; window.__frames = 0;
+    document.addEventListener('visibilitychange', () => __log.push(document.hidden === (document.visibilityState === 'hidden') ? `hidden ${document.hidden}` : 'the two disagree'));
+    document.addEventListener('kit-turn', (e) => __log.push(`turn ${e.detail.up}`));
+    document.addEventListener('click', () => __log.push('click'));
+    (function loop() { window.__frames++; requestAnimationFrame(loop); })();
+    document.body.insertAdjacentHTML('beforeend', '<div id="box" style="height:80px;overflow:auto"><div style="height:400px"></div></div>');
+    document.getElementById('box').scrollTop = 120;
+    scrollTo(0, 260);
+    document.getElementById('mixBtn').disabled = false;
+    document.getElementById('mixBtn').focus({ preventScroll: true });
+  });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // the scroll events
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.locator('.kit-turn[open]').waitFor();
+  const at = await page.evaluate(() => window.__frames);
+  await page.mouse.click(100, 100);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Tab');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // put away and taken out: no news
+  await page.waitForTimeout(150);
+  assert.ok(await turnUp(page), 'the back button does not close it');
+  assert.ok(await page.evaluate(() => !!document.activeElement.closest('.kit-turn, body') && !document.activeElement.closest('main, .top, .nav')), 'the focus cannot reach the app');
+  assert.ok(await page.evaluate(() => window.__frames) <= at + 1, 'no frames for the app');
+  assert.equal(await page.evaluate(() => Kit.sound.play('jingle')), 0, 'and no sound');
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.locator('.kit-turn').waitFor({ state: 'detached' });
+  await page.waitForFunction((n) => window.__frames > n + 2, at);
+  assert.deepEqual(await page.evaluate(() => [window.__same, scrollY, document.getElementById('box').scrollTop, document.activeElement.id, document.hidden, Object.hasOwn(document, 'hidden')]), [1, 260, 120, 'mixBtn', false, false]);
+  assert.equal(await page.locator('.slot.full').count(), 1, 'what she had picked is there');
+  assert.deepEqual(await page.evaluate(() => __log), ['hidden true', 'turn true', 'hidden false', 'turn false'], 'one signal each way, and no tap reached the app');
+  await page.evaluate(() => Kit.sheet.open({ title: 'x', body: 'y' }));
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.locator('.kit-turn[open]').waitFor();
+  assert.ok(await page.evaluate(() => !!document.elementFromPoint(320, 300).closest('.kit-turn')), 'it is over an open sheet');
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.locator('.kit-turn').waitFor({ state: 'detached' });
+  assert.ok(await page.locator('.kit-sheet').isVisible(), 'and the sheet is still open after');
 });
 
 // ---------- the intro ----------
@@ -294,7 +377,7 @@ await test('costume: ?season= dresses Pip inside his own groups, follows a redra
   await page.waitForTimeout(100);
   assert.equal(await page.locator('.kit-costume').count(), 0, 'no costume when forced off');
 });
-for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [640, 360, 100], [390, 844, 160]]) for (const dark of [false, true]) {
+for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [1280, 720, 100], [390, 844, 160]]) for (const dark of [false, true]) {
   await test('backup sheet fits', { width, height, dark, text }, async (page) => {
     await hub(page);
     await page.locator('.kit-more-btn').click();
@@ -729,7 +812,7 @@ await test('share: where the phone can share files, Share sends the PNG through 
   assert.equal(text[0], 'text', 'no file sharing: the text and the link');
   assert.deepEqual([text[1].files, text[1].url], [[], 'https://skeleton.rvlabs.app/']);
 });
-for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844, 160], [640, 360, 100]]) for (const dark of [false, true]) {
+for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844, 160], [1280, 720, 100]]) for (const dark of [false, true]) {
   await test('share sheet fits', { width, height, dark, text }, async (page) => {
     await hub(page);
     await page.goto(`${URL_}#/lab`);
@@ -795,8 +878,8 @@ await test('share (1.3.1): with real type a big value never drops a piece to a s
   assert.deepEqual(r.out, []);
   assert.ok(r.m.h >= r.H * 0.3, `with little text Pip is big: ${r.m.w}×${r.m.h}`);
 });
-for (const [width, height] of [[640, 360], [360, 640]]) for (const dark of [false, true]) {
-  await test('share sheet (1.3.1): with tall app buttons and text at 130 % both buttons are on the screen', { width, height, dark, text: 130 }, async (page) => {
+for (const [width, height] of [[640, 360], [360, 640]]) for (const dark of [false, true]) { // 640×360: in an app that is played sideways
+  await test('share sheet (1.3.1): with tall app buttons and text at 130 % both buttons are on the screen', { width, height, dark, text: 130, sideways: width > height }, async (page) => {
     await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'share', { configurable: true, value: async () => {} }); Object.defineProperty(Navigator.prototype, 'canShare', { configurable: true, value: () => true }); });
     await hub(page);
     await page.addStyleTag({ content: '.btn { min-height: 64px; padding: 16px 28px; font-size: 1.25rem; }' }); // an app with big buttons (padel-score's are tall)
@@ -830,6 +913,13 @@ await test('updates: no reload on first install, waits while busy, reloads once,
   assert.equal(await page.evaluate(() => window.__same), 1, 'the first install does not reload the page');
   const cache = await page.evaluate(() => caches.keys().then((k) => k.filter((n) => !n.endsWith('-speech')))); // recorded voice clips live in their own cache, kept across releases
   assert.deepEqual(cache, [`${ID}-${VERSION}`], 'the cache is named after the version');
+  assert.equal(await page.evaluate(() => {
+    const r = Kit.update.registration, looked = [];
+    r.update = async () => { looked.push(1); };
+    document.dispatchEvent(Object.assign(new Event('visibilitychange'), { kitTurn: true }));
+    delete r.update;
+    return looked.length;
+  }), 0, 'turning the phone (kit/turn.js) is no return to the app: no look for a new version, so no reload');
   bumped = true; // a new release is out
   await page.evaluate(() => { App.busy(true); document.dispatchEvent(new Event('visibilitychange')); }); // the app comes back to the screen
   for (let i = 0; !(await page.evaluate((v) => caches.has(v), `${ID}-${VERSION}-next`)); i++) { assert.ok(i < 80, 'the new release is not in the cache'); await page.waitForTimeout(100); } // waitForFunction takes a promise for a yes, so it cannot ask the caches
@@ -860,7 +950,7 @@ const SEPS = () => [...document.querySelectorAll('.kit-ver .kit-sep')].map((s) =
   return { cut: s.classList.contains('kit-sep-cut'), shown: getComputedStyle(s).visibility !== 'hidden', apart, around: `${s.previousElementSibling.textContent} · ${s.nextElementSibling.textContent}` };
 });
 const twoFrames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844, 160], [640, 360, 100]]) {
+for (const [width, height, text] of [[360, 640, 100], [360, 640, 130], [390, 844, 160], [1280, 720, 100]]) {
   await test('footer (1.3.2): a separator never starts or ends a line, in every footer the apps have', { width, height, text }, async (page) => {
     await hub(page);
     // Footers like the apps': links (a changelog, a room, a button), `before`, the news dot, a long name, versionOnly.
@@ -1022,7 +1112,7 @@ for (const [phone, want, home] of [[['fr-FR'], 'en', 'Home'], [['fr', 'es-MX'], 
   });
 }
 
-for (const [width, height, dark] of [[360, 640, false], [390, 844, true], [640, 360, false]]) {
+for (const [width, height, dark] of [[360, 640, false], [390, 844, true], [1280, 720, false]]) {
   await test('footer (1.3.2): its links, More and the install button take a tap of about 44 px, without moving anything or covering each other', { width, height, dark }, async (page) => {
     await hub(page);
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));

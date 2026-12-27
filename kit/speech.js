@@ -8,6 +8,8 @@
  *       how: 'clip' (recordings), 'device' (the phone's voice) or 'none'. device: true skips the recordings. onEnd(): this line is over
  *       (ended, failed or cut by another line), called once. The app checks its own mute first.
  *   Kit.speech.stop()                    silence, now
+ *   Kit.speech.hold(on)                  kit/turn.js, while the phone is on its side: true makes the line quiet without ending it (no onEnd)
+ *       and keeps the newest one asked for meanwhile; false says it, from its start
  *   Kit.speech.has(text, lang)           true when every sentence of the line has a recording (false until the manifest has loaded)
  *   Kit.speech.preload(lang)             downloads the language's clips for offline use → how many it fetched. start() does it by itself
  *   Kit.speech.voices(lang)              the phone's voices for a language, best first
@@ -199,15 +201,17 @@
   }
   let SILENCE = '';
   const player = () => audio || (audio = new root.Audio());
-  let cur = null; // the line being said: { id, onEnd }
+  let cur = null; // the line being said: { id, text, opts, onEnd }; go: the answer to a say() that waits for hold(false)
+  let held = false;
   function begin() { if (!talking) { talking = true; if (o.onStart) o.onStart(); } }
   // The line `id` is over (it ended, failed or was cut): tell the app once, and the caller's onEnd once.
   function finish(id) {
     if (!cur || cur.id !== id) return;
-    const cb = cur.onEnd;
+    const { onEnd: cb, go } = cur;
     cur = null;
     clearTimeout(endTimer);
     if (talking) { talking = false; if (o.onEnd) o.onEnd(); }
+    if (go) go('none');
     if (cb) try { cb(); } catch (e) { /* the app's own error */ }
   }
   function halt() {
@@ -271,8 +275,9 @@
     text = norm(text);
     halt();
     const id = ++turn;
-    cur = { id, onEnd: opts.onEnd };
+    cur = { id, text, opts, onEnd: opts.onEnd };
     if (!text) { finish(id); return 'none'; }
+    if (held) return new Promise((go) => { cur.go = go; });
     const l = opts.lang || lang();
     if (o.recorded && !opts.device) {
       if (!manifest) await Promise.race([load(), new Promise((r) => setTimeout(r, 500))]); // never hold a line for a slow network
@@ -291,6 +296,16 @@
     return device(text, l, opts, id) ? 'device' : 'none';
   }
   function stop() { turn++; halt(); }
+  function hold(on) {
+    if (held === !!on) return;
+    held = !!on;
+    const line = cur;
+    cur = null; // so nothing below counts as its end
+    if (!held) { if (line) say(line.text, line.opts).then(line.go); return; }
+    stop();
+    if (talking) { talking = false; if (o.onEnd) o.onEnd(); } // the mascot closes its mouth
+    if (line) cur = Object.assign(line, { id: turn });
+  }
 
   // ---------- the picker ----------
   function section(el) {
@@ -326,7 +341,7 @@
   }
 
   Kit.speech = {
-    start, say, stop, has, preload, voices, voice, choose, section, load,
+    start, say, stop, hold, has, preload, voices, voice, choose, section, load,
     get talking() { return talking; },
     norm, sentences, key, score, rank, LOCALE,
   };

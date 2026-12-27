@@ -5,7 +5,7 @@ The rules every RV Labs app follows are in [CONVENTIONS.md](CONVENTIONS.md), and
 
 ## Structure
 - `app.json`: what the app is; the generated places follow it (`node kit/tools/app-json.mjs`, [CONVENTIONS.md § 13](CONVENTIONS.md#13-appjson)).
-- `kit/`: the RV Labs kit, the shared parts ([KIT.md](KIT.md)): intro, updates, install, languages, What's new, footer, backup, costumes, secrets.
+- `kit/`: the RV Labs kit, the shared parts ([KIT.md](KIT.md)): intro, turn your phone, updates, install, languages, What's new, footer, backup, costumes, secrets.
 - `index.html`, `style.css`: the shell and the lab-notebook look (tokens on `:root`, light and dark). `kit/intro.js` in `<head>` decides the intro.
 - `app.js`: the core as `window.App` (storage, data, router, mascot lines), the hub, What's new and the changelog page, on the kit.
 - `fx.js`: effects only (the intro, bursts, eyes that follow a tap). Nothing here changes data.
@@ -32,9 +32,10 @@ node scripts/validate.mjs        # data, languages, spoken lines, version, servi
 node scripts/test.mjs            # the pure logic (mix.js) and the mascot
 node scripts/test-browser.mjs    # real Chrome: intro, languages, the lab, footer, updates, offline, costumes, backup, secrets, sizes
 ```
-Screen sizes: the floor is 360×640 in portrait and 640×360 in landscape (CONVENTIONS § 10, the smallest supported screen). The browser
-test checks every screen at 360×640, 390×844, 412×915, 640×360 and 844×390, light and dark, with text at 130 % on 360×640 and 160 % on
-390×844, and that the main action shows without scrolling at 360×640. Nothing below the floor is tested.
+Screen sizes: phones are upright and the floor is 360×640 (CONVENTIONS § 10, the smallest supported screen). The browser
+test checks every screen at 360×640, 390×844, 412×915 and 1280×720 (tablets and computers), light and dark, with text at 130 % on 360×640
+and 160 % on 390×844, and that the main action shows without scrolling at 360×640. Nothing below the floor is tested. A phone on its side
+(640×360, 844×390) sees only the kit's "turn your phone" screen, which has its own tests.
 CI (`.github/workflows/test.yml`) runs the kit check and `npm test` on every push.
 
 ## Images

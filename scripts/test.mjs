@@ -227,7 +227,7 @@ function audit(edit) { // the files only: these copies are not whole apps (the t
 const appJsonIn = (tmp, change) => { const f = join(tmp, 'app.json'); writeFileSync(f, JSON.stringify(change(JSON.parse(readFileSync(f, 'utf8'))))); };
 test('audit: a phone test is a browser test; a title without the mascot passes when app.json says so; the smallest screen is in the browser tests', () => {
   const r = audit((tmp) => {
-    writeFileSync(join(tmp, 'scripts/test-phone.mjs'), "import { chromium } from 'playwright-core';\nfor (const [w, h] of [[360, 640], [390, 844]]) {}\nawait test('x', { width: 640, height: 360 });\n");
+    writeFileSync(join(tmp, 'scripts/test-phone.mjs'), "import { chromium } from 'playwright-core';\nfor (const [w, h] of [[360, 640], [390, 844]]) {}\nawait test('x', { width: 1280, height: 720 });\n");
     appJsonIn(tmp, (j) => ({ ...j, title: 'Skeleton' }));
     writeFileSync(join(tmp, 'index.html'), readFileSync(join(tmp, 'index.html'), 'utf8').replace(/<title>[^<]*<\/title>/, '<title>Skeleton</title>'));
   });
@@ -237,7 +237,19 @@ test('audit: a phone test is a browser test; a title without the mascot passes w
   assert.equal(r.byId['short-screens'], undefined, 'no check asks for a max-height media query any more');
   const old = audit((tmp) => writeFileSync(join(tmp, 'scripts/test-browser.mjs'), "import { chromium } from 'playwright-core';\nconst S = [[320, 568], [390, 844], [568, 320]];\n"));
   assert.equal(old.byId['smallest-screen'].status, 'FAIL', 'the old sizes miss the floor');
-  assert.match(old.byId['smallest-screen'].reason, /360×640 \(portrait\) or 640×360 \(landscape\)/);
+  assert.match(old.byId['smallest-screen'].reason, /360×640 \(upright\) or 1280×720 \(a tablet or computer\)/);
+});
+test('audit (kit 1.8): an app is upright (kit/turn.js on every page, 1280×720 in its tests) or sideways on purpose (<html data-sideways>, 640×360)', () => {
+  const sizes = (tmp, s) => writeFileSync(join(tmp, 'scripts/test-browser.mjs'), `import { chromium } from 'playwright-core';\nconst S = ${s};\n`);
+  const page = (tmp, change) => { const f = join(tmp, 'index.html'); writeFileSync(f, change(readFileSync(f, 'utf8'))); };
+  const ids = (r) => ['turn-phone', 'smallest-screen'].map((k) => r.byId[k].status).join();
+  assert.equal(ids(audit((tmp) => sizes(tmp, '[[360, 640], [1280, 720]]'))), 'PASS,PASS', 'the skeleton is upright');
+  const flat = audit((tmp) => { sizes(tmp, '[[360, 640], [640, 360]]'); page(tmp, (s) => s.replace('<html lang="es">', '<html lang="es" data-sideways>').replace(/.*kit\/turn\.js.*\n/, '')); });
+  assert.equal(ids(flat), 'PASS,PASS', 'a sideways app loads nothing and tests both ways');
+  const none = audit((tmp) => { sizes(tmp, '[[360, 640], [640, 360]]'); page(tmp, (s) => s.replace(/.*kit\/turn\.js.*\n/, '')); });
+  assert.equal(ids(none), 'FAIL,FAIL', 'neither');
+  const room = audit((tmp) => { mkdirSync(join(tmp, 'families')); writeFileSync(join(tmp, 'families/index.html'), '<!doctype html><script src="../kit/core.js"></script>'); });
+  assert.match(room.byId['turn-phone'].reason, /not loaded by families\/index\.html/);
 });
 test('audit: app.json accept marks a known difference as ACCEPTED, counted apart; a stale entry is a warning', () => {
   const r = audit((tmp) => {

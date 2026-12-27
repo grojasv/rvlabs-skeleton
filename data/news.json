@@ -1,5 +1,16 @@
 [
   {
+    "id": 7,
+    "version": "0.10.0",
+    "date": "2026-12-27",
+    "emoji": "📱",
+    "text": {
+      "es": "¿Has girado el móvil? Pip te espera mientras lo pones de pie, y sigues donde estabas.",
+      "ca": "Has girat el mòbil? En Pip t’espera mentre el poses dret, i continues on eres.",
+      "en": "Phone on its side? Pip waits while you turn it upright, and you carry on where you were."
+    }
+  },
+  {
     "id": 6,
     "version": "0.7.1",
     "date": "2026-12-07",

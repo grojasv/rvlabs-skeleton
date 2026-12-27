@@ -125,6 +125,7 @@ What every app has:
 - **Toast** at the bottom, **bottom nav** from two tabs, **light and dark** themes from `prefers-color-scheme` (tokens on `:root`).
 - **Safe areas** (`env(safe-area-inset-*)`), **reduced motion** (every animation off), **fluid sizes** (`clamp()`, `dvh`), font sizes in
   `rem`/`em` (so the player's text size reaches them), and whatever compact layout it takes to meet the **smallest supported screen** (section 10).
+- **Upright on phones:** a phone on its side sees the kit's "turn your phone" screen (`kit/turn.js`, section 10).
 - **Effects** live in `fx.js` and never change data. `App.calm()` says whether motion is reduced.
 
 ## 5. Storage
@@ -245,19 +246,26 @@ animation and no delay there).
 or `behaviour` (it changes what the player sees or how the app acts: fix it on purpose and test it in the browser).
 
 ## 10. Smallest supported screen
-Very small screens may be compromised; there is one clear floor instead.
-- **The floor: 360 × 640 CSS px in portrait, 640 × 360 in landscape.** That is the smallest common Android; every iPhone still sold is
-  larger. The first iPhone SE (320 × 568) is below the floor.
+Very small screens may be compromised; there is one clear floor instead. And phones have one layout, not two.
+- **Phones are upright** (decided 2026-12-27). A phone on its side gets the kit's "turn your phone" screen (`kit/turn.js`, kit 1.8:
+  [KIT.md](KIT.md#turnjs-18)): the app rests under it and goes on where it was. No sideways phone layouts, and no switch to play sideways
+  anyway. Tablets and computers never see it: they keep every width and both ways of holding them.
+  - **Sideways only with a good creative reason**: a scoreboard read from across a court, a phone worn on the forehead. The page, or the
+    moment, says so: `data-sideways` on `<html>`. That app or page keeps a layout for 640 × 360 and is tested at it.
+  - The manifest's `orientation` does not do this job: `portrait` locks an installed app on Android, tablets too, and does nothing on an iPhone or in a browser tab.
+- **The floor: 360 × 640 CSS px.** That is the smallest common Android; every iPhone still sold is
+  larger. The first iPhone SE (320 × 568) is below the floor. For what is played sideways, 640 × 360 too.
 - **At the floor and above, always:** no sideways scroll, nothing cut off or overlapping, every control reachable, nothing under a notch
   or the home bar. Scrolling down is allowed.
 - **One screen:** at the floor with normal text size, a screen meant to be one screen (a game question, a scoreboard, a player) shows its
-  main action without scrolling, in portrait.
+  main action without scrolling.
 - **Text size:** up to 130 % must hold at the floor, and up to 160 % at 390 × 844. Bigger text may scroll down, never sideways.
 - **Below the floor:** not supported and not tested. Do not block it either; the app may scroll or look cramped there.
-- **Test sizes, in every app's browser test:** 360 × 640, 390 × 844, 412 × 915, and in landscape 640 × 360 and 844 × 390, light and
-  dark. 375 × 667 may stay as an extra; 320-wide checks are no longer required. The skeleton's `scripts/test-browser.mjs` shows how
+- **Test sizes, in every app's browser test:** 360 × 640, 390 × 844, 412 × 915, and one for tablets and computers, 1280 × 720, light and
+  dark. 640 × 360 and 844 × 390 only for what is played sideways (the turn screen itself is tested in the skeleton). The skeleton's `scripts/test-browser.mjs` shows how
   (`SIZES`, and the `text` option, which sets the browser's default font size like a text-size setting does). The audit's
-  `smallest-screen` check looks for 360 × 640 and 640 × 360 in the browser tests.
+  `smallest-screen` check looks for 360 × 640 and 1280 × 720 in the browser tests (an app with `data-sideways`: 360 × 640 and 640 × 360), and
+  `turn-phone` for `kit/turn.js` on every page with the kit.
 
 - **Tap targets: about 44 × 44 px.** Every button and link a player taps takes a tap of at least 44 × 44 CSS px (40 is the audit's
   floor), even when it is drawn smaller: grow the hit area without moving anything (padding with an equal negative margin, or an
@@ -312,7 +320,7 @@ Commits use the GitHub noreply email in the repo-local git config, never a work 
 | What's new | `news.js` (eco, mellis); none (padel, gym, heladero) | `data/news.json` | JSON is checked by `validate.mjs` without running the app. |
 | Changelog headings | `## [x] - date` (padel); `## [x] — date` (gym, heladero) | `## [x.y.z] - YYYY-MM-DD` | Keep a Changelog's own form, and one form to check. |
 | Install help | one generic line (heladero, padel, gym); iPhone only (eco); none (mellis) | iPhone text on iPhone, menu text elsewhere | Each player sees the steps for their phone. |
-| Short screens | `max-height: 700px` (gym); 700–760 px (mellis); none (padel, heladero, eco) | one floor, 360×640 and 640×360, checked by the browser test (section 10); any media query that gets there | A floor that is tested beats a media query nobody checks. Below it the app may be cramped. |
+| Short screens | `max-height: 700px` (gym); 700–760 px (mellis); none (padel, heladero, eco) | one floor, 360×640, checked by the browser test (section 10); any media query that gets there | A floor that is tested beats a media query nobody checks. Below it the app may be cramped. |
 | PNG favicon | `icon-192.png` (padel, heladero); `favicon-32.png` (eco, mellis); none (gym) | `favicon-32.png` | Small and sharp in a tab. |
 | Maskable icon | `icon-512.png` reused (padel, gym, heladero); its own file (eco, mellis) | its own `maskable-192.png` and `maskable-512.png` | The favicon can fill its tile and the maskable one stays in the safe circle. |
 | Icon art | rays and a ring (most), a padel court (padel), a gradient with the whole twins (mellis), the whole coin on cream (eco) | one flat colour and the real head, fitted by what is painted (section 8) | At 48 px the scenery competed with the face, and the mascot took as little as 47 % of the tile. |

@@ -268,7 +268,7 @@
   function play(name, opts) {
     try {
       opts = opts || {};
-      if (!gestured) return 0;
+      if (!gestured || (Kit.turn && Kit.turn.up)) return 0; // nothing sounds while the phone is on its side (kit/turn.js)
       const s = sound(), vib = mayVibrate(opts);
       if (muted()) { if (vib) vibrate(name, s); return 0; } // muted: only the app's own vibration setting can still say yes
       if (talking() && !(opts.overSpeech != null ? opts.overSpeech : o.overSpeech)) { if (vib) vibrate(name, s); return 0; } // never over the voice

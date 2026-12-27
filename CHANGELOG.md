@@ -2,6 +2,16 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.10.0] - 2026-12-27
+### Added
+- **Kit 1.8.0** (`docs/KIT.md`, "Upgrading from 1.7.1 to 1.8.0"): phones are upright. `kit/turn.js`: a phone on its side sees one screen, the mascot (dressed for today), a phone that turns and "Turn your phone upright!" in CA, ES and EN; upright again, everything is where it was. An app that only receives the kit sees no change: loading the script is adopting it.
+- The app rests while it is up: `document.hidden` and one `visibilitychange` each way, no animation frames, the voice held (`Kit.speech.hold`), no sounds, and a plain `kit-turn` event for recordings and clocks.
+- `<html data-sideways>`: an app, a page or a moment that is played sideways on purpose.
+- The audit's `turn-phone` check.
+### Changed
+- `docs/CONVENTIONS.md` § 10: the floor is 360 × 640; the test sizes are 360 × 640, 390 × 844, 412 × 915 and 1280 × 720 (tablets, computers). 640 × 360 only for what is played sideways. The audit's `smallest-screen` accepts both kinds of app.
+- Service worker cache `rvlabs-skeleton-0.10.0`.
+
 ## [0.9.1] - 2026-12-23
 ### Fixed
 - **Kit 1.7.1** (`docs/KIT.md`, "Upgrading from 1.7.0 to 1.7.1"): three Catalan texts, two secret lines and the wait of the share sheet; two of the lines of Pip's too. Nothing an app must change.

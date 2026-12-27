@@ -49,8 +49,10 @@ Then check that nothing broke: `npm test`.
 4. **Replace the example feature.** Keep a share card where your app shows a result (`Kit.share.open`, as the Lab's Share button does; the
    audit's `share-card` check wants one) and a sounds page if you like (the Lab's `#/sounds`). Delete `lab.js`, `mix.js`, `data/mixes.json`, their tests in `scripts/test.mjs`, their checks in `scripts/validate.mjs`
    and `scripts/test-browser.mjs`, and their lines in `sw.js` and `index.html`. Write your own screens the same way (see `docs/CONVENTIONS.md` § 4 in the skeleton).
-   Keep the size checks: every screen at the `SIZES` in `scripts/test-browser.mjs` (360×640 up to 412×915, landscape 640×360 and 844×390),
+   Keep the size checks: every screen at the `SIZES` in `scripts/test-browser.mjs` (360×640 up to 412×915, and 1280×720 for tablets and computers),
    text at 130 % on 360×640 and 160 % on 390×844, and your one-screen screens' main action on screen at 360×640 (§ 10, the smallest supported screen).
+   Phones are upright: `index.html` loads `kit/turn.js`, so a phone on its side sees "turn your phone" with your mascot and needs no layout. Only if the app is
+   played sideways on purpose: `data-sideways` on `<html>`, that script line and its `SHELL` entry out, and 640×360 instead of 1280×720 in `SIZES`.
 5. **Colours:** check the dark `--brand` in `style.css` and the intro layer's colours.
 6. **Docs:** `SPEC.md` (the plan and decisions), the summary at the top of `CLAUDE.md`, and the README's pitch, bullets and alt texts.
 7. **Images:** `npm run og`, and `npm run shots` once the app has real screens (change the screens in `scripts/shots.mjs`). Look at every PNG.

@@ -466,15 +466,26 @@ check('fluid-sizing', 'behaviour', 'fluid sizes (clamp, dvh)', () => {
   const c = /clamp\(/.test(css), v = /\d(dvh|svh)\b/.test(css);
   return c && v ? PASS('clamp and dvh/svh') : FAIL(`${c ? '' : 'no clamp() '}${v ? '' : 'no dvh/svh'}`.trim());
 });
-// The smallest supported screen (docs/CONVENTIONS.md § 10): the browser tests exercise the floor, 360×640 and 640×360.
+// Upright on phones (docs/CONVENTIONS.md § 10): the turn-your-phone screen on every page with the kit, unless the page is played
+// sideways on purpose (<html data-sideways>). An app whose index.html says so is a sideways app: its floor is 640×360 too.
+const isSideways = (page) => /<html\b[^>]*\sdata-sideways\b/.test(page);
+const sidewaysApp = isSideways(html);
+check('turn-phone', 'behaviour', 'upright on phones: the turn-your-phone screen (kit/turn.js), or sideways on purpose (<html data-sideways>)', () => {
+  if (sidewaysApp) return PASS('played sideways: <html data-sideways>');
+  const without = ownFiles.filter((f) => f.endsWith('.html') && /kit\/core\.js"/.test(read(f)) && !/kit\/turn\.js"/.test(read(f)) && !isSideways(read(f)));
+  if (!kitLoaded.has('turn')) return FAIL('no page loads kit/turn.js');
+  return without.length ? FAIL(`kit/turn.js not loaded by ${without.join(', ')}`) : PASS('kit/turn.js');
+});
+// The browser tests exercise the floor, 360×640, and one tablet or computer size, 1280×720 (a sideways app: 640×360 instead).
 // A size counts written as [360, 640], { width: 360, height: 640 } or '360x640'. Nothing below the floor is asked for.
 const sizeIn = (t, w, h) => new RegExp(`\\[\\s*${w}\\s*,\\s*${h}\\s*[,\\]]|width:\\s*${w}\\s*,\\s*height:\\s*${h}\\b|['"\`]${w}x${h}['"\`]`).test(t);
-check('smallest-screen', 'safe', 'the browser tests cover the smallest supported screen (360×640, 640×360)', () => {
+check('smallest-screen', 'safe', 'the browser tests cover the smallest supported screen (360×640) and a tablet or computer (1280×720); a sideways app, 360×640 and 640×360', () => {
   const tests = scripts.filter((f) => /test/.test(f) && drivesBrowser(f));
   if (!tests.length) return FAIL('no browser test');
   const text = tests.map(read).join('\n');
-  const miss = [[360, 640, 'portrait'], [640, 360, 'landscape']].filter(([w, h]) => !sizeIn(text, w, h)).map(([w, h, k]) => `${w}×${h} (${k})`);
-  return miss.length ? FAIL(`${tests.join(', ')} never use${tests.length > 1 ? '' : 's'} ${miss.join(' or ')}: add them to the sizes the screens are checked at`) : PASS(`${tests.join(', ')}: 360×640 and 640×360`);
+  const want = [[360, 640, 'upright'], sidewaysApp ? [640, 360, 'sideways'] : [1280, 720, 'a tablet or computer']];
+  const miss = want.filter(([w, h]) => !sizeIn(text, w, h)).map(([w, h, k]) => `${w}×${h} (${k})`);
+  return miss.length ? FAIL(`${tests.join(', ')} never use${tests.length > 1 ? '' : 's'} ${miss.join(' or ')}: add them to the sizes the screens are checked at`) : PASS(`${tests.join(', ')}: ${want.map(([w, h]) => `${w}×${h}`).join(' and ')}`);
 });
 check('toast', 'behaviour', 'a toast for short messages', () => (/toast/.test(code + css) ? PASS('present') : FAIL('missing')));
 check('bottom-nav', 'behaviour', 'bottom nav for the main screens', () => (/class="nav"|id="nav"|\.nav\b|bottom-nav|tabbar/.test(html + css) ? PASS('present') : NA('no bottom nav (needed only with two or more main screens)')));

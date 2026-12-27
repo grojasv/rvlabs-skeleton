@@ -299,6 +299,32 @@ await browserTest('kit 1.7: a line whose second clip cannot be had is read whole
   assert.equal(await page.evaluate((t) => Kit.speech.say(t, { lang: 'es' }), `${a} ${b}`), 'device');
   assert.deepEqual(await page.evaluate(() => [window.__played.length, window.__said.at(-1).text]), [0, `${a} ${b}`]);
 });
+await browserTest('kit 1.8: hold (the phone is on its side) quiets a line without ending it, keeps the newest one, and says it afterwards', async (ctx) => {
+  const page = await page_(ctx);
+  await page.locator('.brand').click();
+  const r = await page.evaluate(async () => {
+    const S = Kit.speech, ends = [], wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), said = () => window.__said.map((x) => x.text).join(' ');
+    await S.say('Uno.', { lang: 'es', onEnd: () => ends.push('uno') });
+    S.hold(true);
+    await wait(150);
+    const quiet = [S.talking, ends.join(), said()];
+    S.hold(false);
+    await wait(150);
+    const again = [ends.join(), said()];
+    S.hold(true);
+    const how = S.say('Dos.', { lang: 'es', onEnd: () => ends.push('dos') });
+    const last = S.say('Tres.', { lang: 'es', onEnd: () => ends.push('tres') });
+    await wait(100);
+    const held = [ends.join(), said()];
+    S.hold(false);
+    const answers = [await how, await last];
+    await wait(150);
+    S.hold(true); S.say('No.', { lang: 'es', onEnd: () => ends.push('no') }); S.stop(); S.hold(false);
+    await wait(100);
+    return { quiet, again, held, answers, end: [ends.join(), said()] };
+  });
+  assert.deepEqual(r, { quiet: [false, '', 'Uno.'], again: ['uno', 'Uno. Uno.'], held: ['uno,dos', 'Uno. Uno.'], answers: ['none', 'device'], end: ['uno,dos,tres,no', 'Uno. Uno. Tres.'] });
+});
 await browserTest('mute silences recordings and the phone alike', async (ctx) => {
   const page = await page_(ctx);
   await page.locator('#muteBtn').click();

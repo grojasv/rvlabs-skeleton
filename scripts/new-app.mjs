@@ -173,7 +173,8 @@ ${NEW.name} (${NEW.id}) is ready to make your own. Left to do by hand:
     then \`npm run speech\` (the voice clips follow the lines; \`npm test\` checks them).
  4. Replace the example feature: lab.js, mix.js, data/mixes.json, their tests in scripts/test.mjs, their checks in
     scripts/validate.mjs and scripts/test-browser.mjs, and their lines in sw.js SHELL and index.html. Keep the size checks for
-    your own screens: the smallest supported screen is 360x640 (landscape 640x360); SIZES and the text option show how.
+    your own screens: the smallest supported screen is 360x640; SIZES and the text option show how. Phones are upright: on its side
+    a phone sees kit/turn.js with ${NEW.mascot}. Played sideways on purpose? data-sideways on <html> (the skeleton's docs/CONVENTIONS.md § 10).
  5. Check the dark --brand colour in style.css (yellow now) and the intro layer's colours against your main colour.
  6. Fill in SPEC.md and the summary at the top of CLAUDE.md; README.md: the pitch, "What it does" and the image alt texts.
  7. \`npm run og\`, then \`npm run shots\` once the app has real screens (README images), and look at every PNG.
