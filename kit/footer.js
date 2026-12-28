@@ -1,8 +1,10 @@
 /* RV Labs kit: the footer, and the small "More" sheet behind it.
- *   const F = Kit.footer.mount(el, { name, version, news, install = true, more = true, before = '', installClass, links, versionOnly, lang = true })
+ *   const F = Kit.footer.mount(el, { name, version, news, install = true, share = true, more = true, before = '', installClass, links, versionOnly, lang = true })
  *       name, version   'Star Cards', '1.2.0' (default: Kit.ctx.name, Kit.ctx.version)
  *       news            a Kit.news controller (the link opens N.sheet()) or { href: '#/news', unseen: () => bool, open: fn }
  *       install         the install button with its help (Kit.install, needs kit/install.js); false to leave it out
+ *       share           the "Share" button beside the install button (Kit.shareApp, 1.9.0), in every app; false only where the app
+ *                       has its own beside the footer; { name, text, url } to change what it sends
  *       more            a "More" button that opens Kit.more (backup and whatever else registered there); false to leave it out
  *       before          HTML above it all (a disclaimer, say), or a function that returns it (called on every draw)
  *       links           extra links on the line, before RV Labs: [{ label | key, href | onClick }]. label: text or { es, ca, en };
@@ -11,7 +13,7 @@
  *       lang            it redraws by itself when the language changes (<html lang>, which Kit.i18n sets); false turns that off
  *   F.render()          draw it again (when the news were seen, or anything else `before` shows changed)
  *   F.stop()            stop watching the language
- * It draws, in this order: `before`, the install button and its help, then one quiet line:
+ * It draws, in this order: `before`, the share and install buttons (and the install help), then one quiet line:
  *   <p class="ver kit-ver"><span class="kit-ver-name">Name v1.2.0</span> · <a>What's new •</a> · <button>More</button> · links · <a class="lab">RV Labs</a></p>
  * The version is plain text (no link), so a long press on it can start the party (kit/secrets.js).
  * Each "·" is <span class="kit-sep" aria-hidden="true">·</span> between two plain spaces (1.3.2): the line breaks where it always did,
@@ -24,7 +26,10 @@
  *
  *   Kit.more.add({ id, order, title, render(box, sheet) })   a section in the More sheet (kit/backup.js adds "Your data")
  *   Kit.more.open()                                          opens the sheet with every section
- * Strings: news, more.
+ *   Kit.shareApp({ name, text, url })   from a tap: sends the app to somebody. The phone's own share sheet with its name and address; where
+ *                       there is none, both are copied and a toast says so. → 'shared' | 'copied' | 'cancelled' | 'failed'
+ *                       It sends the app's front page (Kit.base) and nothing of the player's: never the screen they are on.
+ * Strings: news, more, saShort (the button), saShare (what a screen reader says), saText ({name}), saCopied.
  */
 (function (root) {
   'use strict';
@@ -32,8 +37,27 @@
   Object.assign((Kit.STR = Kit.STR || {}), {
     news: { es: 'Novedades', ca: 'Novetats', en: 'What’s new' },
     more: { es: 'Más', ca: 'Més', en: 'More' },
+    saShort: { es: 'Comparte', ca: 'Comparteix', en: 'Share' },
+    saShare: { es: 'Comparte la app', ca: 'Comparteix l’app', en: 'Share the app' },
+    saText: { es: 'Mira esta app: {name}', ca: 'Mira aquesta app: {name}', en: 'Have a look at this app: {name}' },
+    saCopied: { es: 'Enlace copiado: ya lo puedes pegar.', ca: 'Enllaç copiat: ja el pots aferrar.', en: 'Link copied: you can paste it now.' },
   });
   const esc = (s) => Kit.esc(s);
+
+  // ---------- send the app to somebody ----------
+  Kit.shareApp = async ({ name, text, url } = {}) => {
+    const title = name || Kit.ctx.name || document.title;
+    const link = url || Kit.base || location.origin;
+    const words = typeof text === 'string' ? Kit.fill(text, { name: title }) : Kit.t(text || 'saText', { name: title });
+    if (typeof navigator.share === 'function') {
+      try { await navigator.share({ title, text: words, url: link }); return 'shared'; } catch (e) {
+        if (e && (e.name === 'AbortError' || e.name === 'InvalidStateError')) return 'cancelled'; // closed, or already open
+      }
+    }
+    const ok = await Kit.copy(`${words} ${link}`);
+    Kit.toast(ok ? Kit.t('saCopied') : link); // it could not even be copied: the address, to read
+    return ok ? 'copied' : 'failed';
+  };
 
   // ---------- the More sheet: sections registered by the modules and the app ----------
   const sections = [];
@@ -61,7 +85,7 @@
   // A link's text: a kit string key, or a label (plain text, or { es, ca, en }).
   const labelOf = (l) => (l.key ? Kit.t(l.key) : typeof l.label === 'function' ? l.label() : typeof l.label === 'string' ? l.label : Kit.t(l.label || {}));
 
-  function mount(el, { name, version, news, install = true, more = true, before = '', installClass, links = [], versionOnly = false, lang = true } = {}) {
+  function mount(el, { name, version, news, install = true, share = true, more = true, before = '', installClass, links = [], versionOnly = false, lang = true } = {}) {
     const unseen = () => !!(news && news.unseen && news.unseen());
     let last = null; // the language it was last drawn in
     function render() {
@@ -79,10 +103,12 @@
         ? `<a class="kit-link" data-kit-link="${i}" href="${esc(l.href)}"${/^https?:/.test(l.href) ? ' target="_blank" rel="noopener"' : ''}>${esc(labelOf(l))}</a>`
         : `<button type="button" class="kit-link kit-link-btn" data-kit-link="${i}">${esc(labelOf(l))}</button>`));
       const line = [ver, newsLink, moreBtn, ...extra, '<a class="lab kit-lab" href="https://rvlabs.app/">RV Labs</a>'].filter(Boolean).join(SEP);
-      el.innerHTML = `${top}${install && Kit.install ? '<div class="kit-install-box"></div>' : ''}
+      const buttons = `${share ? `<button type="button" class="${esc(installClass || 'btn small ghost')} kit-share-app" aria-label="${esc(Kit.t('saShare'))}">💌 ${esc(Kit.t('saShort'))}</button>` : ''}${install && Kit.install ? '<div class="kit-install-box"></div>' : ''}`;
+      el.innerHTML = `${top}${buttons ? `<div class="kit-foot-btns">${buttons}</div>` : ''}
         <p class="ver kit-ver">${line}</p>`;
       const box = el.querySelector('.kit-install-box');
       if (box) Kit.install.button(box, installClass ? { className: installClass } : undefined);
+      el.querySelector('.kit-share-app')?.addEventListener('click', () => Kit.shareApp({ name: nm, ...(typeof share === 'object' ? share : {}) }));
       const link = el.querySelector('.kit-news-link');
       if (link && news && (news.sheet || news.open) && !news.href) {
         link.addEventListener('click', (e) => { e.preventDefault(); (news.open || news.sheet)({}); render(); });
@@ -216,7 +242,7 @@
       s.classList.toggle('kit-sep-cut', apart(me, a) || apart(me, b));
     });
     // Tap areas.
-    const targets = [...el.querySelectorAll('.kit-ver a, .kit-ver button, .kit-install')];
+    const targets = [...el.querySelectorAll('.kit-ver a, .kit-ver button, .kit-install, .kit-share-app')];
     const others = [...el.querySelectorAll(`${TAPPABLE}, .kit-ver-name`)];
     // Each box with what it wants of a gap: the kit's own targets want to reach 44 px, the version wants nothing (its long press
     // is on its text), and anything else in the footer (a link in `before`) gets half of every gap. A link broken over two lines is

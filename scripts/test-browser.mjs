@@ -537,6 +537,37 @@ await test('footer: redraws itself on a language change; before as a function, e
   assert.equal(r.lab, 0, 'version only: nothing else on the line');
   assert.equal(await page.locator('.foot .kit-more-btn').innerText(), 'Més', 'the app\'s own footer followed too, with no render() call');
 });
+await test('footer (1.9.0): Share the app sends its name and front page, copies them where there is no share sheet, and can be left out', {}, async (page) => {
+  await hub(page, `${URL_}?x=1`);
+  await page.locator('.langs [data-lang=en]').click();
+  const btn = page.locator('.foot .kit-share-app');
+  await page.evaluate(() => { window.sent = []; navigator.share = async (o) => { window.sent.push(o); }; });
+  await btn.click();
+  await page.waitForFunction(() => window.sent.length === 1);
+  assert.deepEqual((await page.evaluate(() => window.sent))[0], { title: 'RV Labs Skeleton', text: 'Have a look at this app: RV Labs Skeleton', url: new URL('./', URL_).href }, 'the front page, never the screen or the query');
+  const r = await page.evaluate(async () => {
+    const out = {}, toasts = []; const own = Kit.toast; Kit.toast = (x) => { toasts.push(x); };
+    let copied = ''; Kit.copy = async (x) => { copied = x; return true; };
+    navigator.share = async () => { throw new DOMException('closed', 'AbortError'); };
+    out.closed = [await Kit.shareApp(), copied, toasts.length];
+    navigator.share = async () => { throw new DOMException('no', 'NotAllowedError'); };
+    out.refused = await Kit.shareApp();
+    navigator.share = undefined;
+    out.none = [await Kit.shareApp({ name: 'Quiz', text: { es: 'Juega a {name}', en: 'Play {name}' }, url: 'https://quiz.rvlabs.app/' }), copied, toasts.at(-1)];
+    Kit.copy = async () => false;
+    out.stuck = [await Kit.shareApp({ url: 'https://quiz.rvlabs.app/' }), toasts.at(-1)];
+    Kit.toast = own;
+    const v = document.body.appendChild(document.createElement('div'));
+    const count = (o) => { Kit.footer.mount(v, o); return v.querySelectorAll('.kit-share-app').length; };
+    out.count = [count({}), count({ install: false }), count({ share: false }), count({ versionOnly: true })];
+    return out;
+  });
+  assert.deepEqual(r.closed, ['cancelled', '', 0], 'closed without sending: nothing happens');
+  assert.equal(r.refused, 'copied');
+  assert.deepEqual(r.none, ['copied', 'Play Quiz https://quiz.rvlabs.app/', 'Link copied: you can paste it now.']);
+  assert.deepEqual(r.stuck, ['failed', 'https://quiz.rvlabs.app/'], 'the address, to read');
+  assert.deepEqual(r.count, [1, 1, 0, 0]);
+});
 await test('costume: the room a hat needs is reported and reserved, so the hat stays below the top bar', {}, async (page) => {
   await hub(page, `${URL_}?season=christmas`);
   await page.locator('#heroMascot svg[data-kit-costume]').waitFor({ state: 'attached' });
@@ -1116,9 +1147,9 @@ for (const [width, height, dark] of [[360, 640, false], [390, 844, true], [1280,
   await test('footer (1.3.2): its links, More and the install button take a tap of about 44 px, without moving anything or covering each other', { width, height, dark }, async (page) => {
     await hub(page);
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    const before = await page.evaluate(() => ({ items: [...document.querySelectorAll('.foot .kit-ver > *, .foot .kit-install')].map((e) => JSON.stringify(e.getBoundingClientRect())), page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight] }));
-    const taps = await page.evaluate(TAP, '.foot .kit-ver a, .foot .kit-ver button, .foot .kit-install');
-    assert.equal(taps.length, 4, 'What\'s new, More, RV Labs and the install button');
+    const before = await page.evaluate(() => ({ items: [...document.querySelectorAll('.foot .kit-ver > *, .foot .kit-install, .foot .kit-share-app')].map((e) => JSON.stringify(e.getBoundingClientRect())), page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight] }));
+    const taps = await page.evaluate(TAP, '.foot .kit-ver a, .foot .kit-ver button, .foot .kit-install, .foot .kit-share-app');
+    assert.equal(taps.length, 5, 'What\'s new, More, RV Labs, the share and the install button');
     for (const t of taps) {
       assert.ok(t.own, `«${t.what}»: every point of it takes its own tap`);
       // A link the line broke in two ("RV / Labs" with some fonts) keeps its own box: the kit does not grow it. Smaller than 40
@@ -1131,8 +1162,8 @@ for (const [width, height, dark] of [[360, 640, false], [390, 844, true], [1280,
     assert.ok(name[0].own, 'the version (a long press starts the party) is never under a link\'s tap area');
     // Without the tap areas, everything is exactly where it was, and the page is not one pixel bigger: they move nothing.
     const without = await page.evaluate(() => {
-      document.querySelectorAll('.foot .kit-ver a, .foot .kit-ver button, .foot .kit-install').forEach((e) => ['t', 'r', 'b', 'l'].forEach((k) => e.style.setProperty(`--kit-hit-${k}`, '0px')));
-      return { items: [...document.querySelectorAll('.foot .kit-ver > *, .foot .kit-install')].map((e) => JSON.stringify(e.getBoundingClientRect())), page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight] };
+      document.querySelectorAll('.foot .kit-ver a, .foot .kit-ver button, .foot .kit-install, .foot .kit-share-app').forEach((e) => ['t', 'r', 'b', 'l'].forEach((k) => e.style.setProperty(`--kit-hit-${k}`, '0px')));
+      return { items: [...document.querySelectorAll('.foot .kit-ver > *, .foot .kit-install, .foot .kit-share-app')].map((e) => JSON.stringify(e.getBoundingClientRect())), page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight] };
     });
     assert.deepEqual(without, before, 'the tap areas move nothing and do not make the page bigger');
     // The app's controls above the footer keep every tap of theirs.

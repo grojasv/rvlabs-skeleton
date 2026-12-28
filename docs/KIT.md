@@ -26,7 +26,7 @@ The skeleton is where the kit is written and tested. Every app keeps a **vendore
 | `install.js` | The install button, and the iPhone or browser-menu steps where the browser cannot prompt. |
 | `i18n.js` | ES/CA/EN: the saved choice, else the phone's languages in order, else English; the language switch (built by the kit); `<html lang>`. |
 | `news.js` | What's new for players (with the unseen dot) as a page or a sheet, and `CHANGELOG.md` rendered in the app. |
-| `footer.js` | The quiet footer line (version, What's new, More, RV Labs) with the install button, and the More sheet (`Kit.more`). |
+| `footer.js` | The quiet footer line (version, What's new, More, RV Labs) with the share and install buttons, and the More sheet (`Kit.more`). |
 | `backup.js` | Export the player's data to a file (share sheet or download) and import it back, with checks and a confirmation. |
 | `season.js` | Seasonal costumes on the mascot: Santa hat, party hat, rose, witch hat, sunglasses. |
 | `secrets.js` | Five quick taps on the mascot; the Konami code or a long press on the version starts the party. |
@@ -334,6 +334,13 @@ const footer = Kit.footer.mount(document.getElementById('foot'), { news: { href:
 Kit.more.add({ id: 'about', order: 20, title: { es, ca, en }, render: (box, sheet) => { box.innerHTML = '…'; } });
 ```
 `news` can also be a `Kit.news` controller (the link opens its sheet). `install: false` or `more: false` leave those out.
+- **Share the app** (1.9.0): every footer has a "Share" button beside the install button (they wrap where they do not fit), with the same
+  classes (`installClass`). It opens the phone's share sheet with the app's name and its front page (`Kit.base`: never the screen she is on, a
+  query or anything of the player's); where there is none, both are copied and a toast says so. `share: false` only where the app has its own
+  beside the footer (laboratorio-mellis); `share: { name, text, url }` changes what it sends; `Kit.strings({ saText })` its words.
+  `Kit.shareApp({ name, text, url })` does the same from any other tap: a screen with no footer has its own button for it (excursions' home).
+  It needs no `share.js` (that one makes picture cards of a result).
+
 The unseen-news dot is `<i class="kit-dot">`, drawn whole by kit.css (since 1.2.1 it no longer also carries `dot`).
 - **It redraws itself on a language change** (it watches `<html lang>`, which `Kit.i18n` sets, as should any app's own switch):
   no `L.onChange(() => footer.render())` needed. `lang: false` turns that off; `footer.stop()` stops it. Call `render()` for anything
@@ -971,6 +978,15 @@ whose tap area already reaches the links and buttons around it (two lines of lin
 more room, and the footer is the kit's; the result says how many.
 `--no-browser` skips it (N/A). Fix what it lists in the app's own CSS (padding with a negative margin, or a `::after`), never by
 making the control look different unless you mean to.
+
+## Upgrading from 1.8.0 to 1.9.0
+
+Every RV Labs app can be shared from its footer (the owner's rule). **Installed by itself, it adds the button**: nothing an app must change.
+1. Look at the footer at 360×640, with 130 % text and in dark: "Share" beside "Install the app" (alone in the installed app).
+2. An app that already has the same button beside its footer keeps one: `Kit.footer.mount(el, { share: false })`.
+3. A front page with no footer (one screen): its own small button with `Kit.shareApp()`.
+4. Anything that counts the footer's buttons in a test: there is one more. The install box sits in `.kit-foot-btns` now.
+New in `core.js`: `Kit.copy(text)`, which `share.js` uses too.
 
 ## Upgrading from 1.7.1 to 1.8.0
 

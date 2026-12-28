@@ -394,17 +394,7 @@
   }
 
   // ---------- sending ----------
-  async function copy(text) {
-    try { if (root.navigator.clipboard && root.navigator.clipboard.writeText) { await root.navigator.clipboard.writeText(text); return true; } } catch (e) { /* not allowed: the old way */ }
-    try {
-      const ta = Object.assign(doc.createElement('textarea'), { value: text });
-      ta.style.cssText = 'position:fixed;left:-9999px;top:0';
-      doc.body.append(ta); ta.select();
-      const ok = doc.execCommand && doc.execCommand('copy');
-      ta.remove();
-      return !!ok;
-    } catch (e) { return false; }
-  }
+  const copy = (text) => Kit.copy(text);
   async function save(c) {
     const a = Object.assign(doc.createElement('a'), { href: c.url, download: c.name });
     a.style.display = 'none';

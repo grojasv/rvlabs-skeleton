@@ -2,6 +2,12 @@
 
 All notable changes to RV Labs Skeleton. Format: [Keep a Changelog](https://keepachangelog.com/), versions: [SemVer](https://semver.org/). New feature = minor, fix or content tweak = patch.
 
+## [0.11.0] - 2026-12-28
+### Added
+- **Kit 1.9.0** (`docs/KIT.md`, "Upgrading from 1.8.0 to 1.9.0"): a "Share" button in the footer of every app, beside the install button. It opens the phone's share sheet with the app's name and front page, and copies them where there is none. `share: false` leaves it out; `Kit.shareApp()` does it from any other tap.
+- `Kit.copy(text)` in `core.js`; `share.js` uses it.
+- Service worker cache `rvlabs-skeleton-0.11.0`.
+
 ## [0.10.0] - 2026-12-27
 ### Added
 - **Kit 1.8.0** (`docs/KIT.md`, "Upgrading from 1.7.1 to 1.8.0"): phones are upright. `kit/turn.js`: a phone on its side sees one screen, the mascot (dressed for today), a phone that turns and "Turn your phone upright!" in CA, ES and EN; upright again, everything is where it was. An app that only receives the kit sees no change: loading the script is adopting it.

@@ -116,6 +116,7 @@ What every app has:
 - **Voice:** `kit/speech.js`. Spanish lines are recorded (Piper, open source) and play as clips; anything else is read by the phone's
   best voice, which the player can change under More. See [SPEECH.md](SPEECH.md).
 - **Install:** a button in the footer. Where the browser cannot prompt, it shows how to do it by hand (iPhone and other browsers).
+- **Share:** every app can be sent to somebody from its footer ("Share", `Kit.footer`, kit 1.9.0). It sends the app's front page and nothing of the player's. A front page without a footer has its own button (`Kit.shareApp()`).
 - **Footer:** `Name vX.Y.Z · What's new · More` and the quiet `RV Labs` link (`Kit.footer`). A red dot when there is news the player has not seen.
   **More** opens a sheet with the player's data (backup) and whatever else the app adds (`Kit.more.add`).
 - **Backup:** everything lives only on the phone, so the player can export it to a file and import it back (`Kit.backup`). A file from another app is never imported.

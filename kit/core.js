@@ -13,13 +13,14 @@
  *   Kit.t(key | { es, ca, en }, vars)   the kit's own strings in the app's language, with {x} placeholders
  *   Kit.strings({ key: { es, ca, en } })   override or add kit strings (an app's own wording)
  *   Kit.esc(s), Kit.calm()       HTML escape; true with prefers-reduced-motion
+ *   Kit.copy(text)               copies a text → Promise<true when it could>
  *   Kit.toast(text)              the app's toast when it gave one (Kit.config({ toast })), else the kit's own
  *   Kit.sheet.open({ title, body, className, onClose })   a bottom sheet (<dialog>) → { el, body, close }
  */
 (function (root) {
   'use strict';
   const Kit = (root.Kit = root.Kit || {});
-  Kit.VERSION = '1.8.0';
+  Kit.VERSION = '1.9.0';
 
   // ---------- where the app lives: this file is <base>kit/core.js ----------
   // Never throws: on about:blank or a data: page (an icon script that loads the kit inline) there is no folder to work
@@ -108,6 +109,19 @@
   };
   Kit.esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   Kit.calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- copy a text ----------
+  Kit.copy = async (text) => {
+    try { if (root.navigator.clipboard && root.navigator.clipboard.writeText) { await root.navigator.clipboard.writeText(text); return true; } } catch (e) { /* not allowed: the old way */ }
+    try {
+      const ta = Object.assign(document.createElement('textarea'), { value: text });
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.append(ta); ta.select();
+      const ok = document.execCommand && document.execCommand('copy');
+      ta.remove();
+      return !!ok;
+    } catch (e) { return false; }
+  };
 
   // ---------- a short message: the app's toast, else a plain one ----------
   let toastTimer = 0;
